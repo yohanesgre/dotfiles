@@ -122,7 +122,8 @@ _skill_dir_exists() {
 
 _cmd_exists() { check_cmd "$1"; }
 
-_url_valid() { [[ "$1" =~ ^https?:// ]]; }
+# `{env:VAR}` is opencode's own substitution; it expands to an https URL at runtime.
+_url_valid() { [[ "$1" =~ ^(https?://|\{env:[A-Z_][A-Z0-9_]*\}/) ]]; }
 
 _goal_h2h_tests() {
     local runtime="$REPO_ROOT/config/skills/goal/runtime"

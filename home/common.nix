@@ -19,6 +19,8 @@
     ./modules/opencode
     ./modules/codex
     ./modules/omp
+    ./modules/claude
+    ./modules/ringle
     ./modules/openbot
     ./modules/herdr
     ./modules/neovim

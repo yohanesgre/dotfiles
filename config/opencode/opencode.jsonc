@@ -1,6 +1,20 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "permission": "allow",
+  // ringle vault write guard (2026-11-25; ringle DESIGN.md §18): Remotely Save
+  // treats any local change under ~/Obsidian/ringle as the human's own edit, so
+  // agents must not write there (forged `review: approve`); use the ringle MCP.
+  // The string form `"permission": "allow"` is shorthand for `{"*": "allow"}`;
+  // the object form keeps that and adds a path rule. `edit` covers edit, write,
+  // patch; last matching pattern wins; `~/` and $HOME expand in patterns. Reads
+  // stay allowed. NOT A GUARANTEE: `bash` (`echo > file`) is not path-checked.
+  "permission": {
+    "*": "allow",
+    "edit": {
+      "*": "allow",
+      "~/Obsidian/ringle/**": "deny",
+      "/home/yohanes/Obsidian/ringle/**": "deny"
+    }
+  },
   "default_agent": "build",
   "agents": {
     "build": { "mode": "all" },
@@ -67,7 +81,25 @@
     "cloudflare-docs": { "type": "remote", "url": "https://docs.mcp.cloudflare.com/mcp", "enabled": true },
     "cloudflare-bindings": { "type": "remote", "url": "https://bindings.mcp.cloudflare.com/mcp", "enabled": true, "oauth": {} },
     "cloudflare-builds": { "type": "remote", "url": "https://builds.mcp.cloudflare.com/mcp", "enabled": true, "oauth": {} },
-    "cloudflare-observability": { "type": "remote", "url": "https://observability.mcp.cloudflare.com/mcp", "enabled": true, "oauth": {} }
+    "cloudflare-observability": { "type": "remote", "url": "https://observability.mcp.cloudflare.com/mcp", "enabled": true, "oauth": {} },
+    // ringle (2026-11-24) — personal memory service (~/projects/ringle), a
+    // Cloudflare Worker exposing Streamable HTTP MCP at $RINGLE_URL/mcp. Static
+    // bearer token, one per harness per machine (RINGLE_TOKEN_OPENCODE from
+    // .env.toml; no OAuth, so no `opencode mcp auth`). {env:...} expands inside
+    // url and headers; an UNSET var becomes an empty string ("Bearer " -> 401),
+    // so the server shows as failed rather than the config breaking. The
+    // `protocol` option (auto = probe 2026-07-28, fall back to legacy) stays at
+    // its default; ringle speaks 2026-07-28 only and "auto" negotiates it.
+    "ringle": {
+      "type": "remote",
+      "url": "{env:RINGLE_URL}/mcp",
+      "headers": { "Authorization": "Bearer {env:RINGLE_TOKEN_OPENCODE}" },
+      "enabled": true
+    }
   },
+  // ringle vault instructions (2026-11-24): `~/` is expanded by opencode's
+  // instruction loader; a missing file matches nothing and is skipped silently,
+  // so this is safe before ~/Obsidian/ringle/_agents/GLOBAL.md exists.
+  "instructions": ["~/Obsidian/ringle/_agents/GLOBAL.md"],
   "shell": "/usr/bin/zsh"
 }

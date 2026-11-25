@@ -35,10 +35,20 @@ let
   # 32768 max_tokens — omp's catalog rows advertise up to 66K, so requests
   # otherwise fail `400 INVALID_REQUEST_BODY: max_tokens ... must be between 0
   # and 32768`. modelRoles is intentionally unset (omp role defaults apply).
+  #
+  # AGENTS.md (2026-11-24): omp's user-level context file (~/.omp/agent/AGENTS.md,
+  # one per scope; it shadows ~/.claude/CLAUDE.md for omp). It holds one line,
+  # an `@` import of the ringle vault's GLOBAL.md — omp expands `@~/...` itself
+  # (discovery/at-imports.ts) and leaves the literal token in place when the file
+  # cannot be read, so a missing vault file never breaks startup.
+  # mcp.json carries the `ringle` http server; ${RINGLE_URL} / ${RINGLE_TOKEN_OMP}
+  # are expanded by omp from its own environment (discovery/helpers.ts), and an
+  # unset variable stays literal, which fails auth instead of the config.
   files = [
     "config.yml"
     "mcp.json"
     "models.yml"
+    "AGENTS.md"
   ];
 in
 {

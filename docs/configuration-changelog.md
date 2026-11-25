@@ -4,6 +4,89 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-11-25 — ringle vault write guard for AI harnesses
+
+User: agents must not write to `~/Obsidian/ringle` (Remotely Save syncs local
+changes as the human's own edits, so an agent could forge `review: approve`;
+ringle `DESIGN.md` §18). Reads stay allowed. Defence in depth only: shell
+commands can still write.
+
+- Claude Code (`home/modules/claude/default.nix`, activation
+  `claudeRingleVaultGuard`): jq merge that only adds
+  `permissions.deny` entries `Edit(//home/yohanes/Obsidian/ringle/**)` and
+  `Edit(~/Obsidian/ringle/**)` to `~/.claude/settings.json` (unmanaged file;
+  idempotent, never removes). `Edit` rules cover Edit/Write/NotebookEdit.
+- opencode (`config/opencode/opencode.jsonc`): `permission` string `"allow"`
+  became `{"*":"allow","edit":{"*":"allow","~/Obsidian/ringle/**":"deny",
+  "/home/yohanes/Obsidian/ringle/**":"deny"}}` (same effective policy plus the
+  deny; `edit` covers edit/write/patch).
+- omp (`config/omp/extensions/ringle-vault-guard.ts`, synced by
+  `home/modules/omp`): no declarative path permission exists
+  (`tools.restrictedFolders` prompts on reads too), so a `tool_call` hook blocks
+  `edit`/`write`/`ast_edit` targeting the vault.
+- hermes: no documented path-scoped write deny found; not changed.
+
+## 2026-11-24 — ringle memory service wired into Claude Code, opencode, omp + CLI
+
+User: wire the ringle memory service (`~/projects/ringle`, Cloudflare Worker,
+MCP at `$RINGLE_URL/mcp`, bearer token per harness per machine) into the three
+harnesses and install its CLI.
+
+- `.env.toml.example`: `RINGLE_URL`, `RINGLE_TOKEN` (CLI), and
+  `RINGLE_TOKEN_CLAUDE_CODE` / `_OPENCODE` / `_OMP` placeholders (tokens come
+  from `bun run token <name> <harness> <device>` in the ringle repo).
+- opencode (`config/opencode/opencode.jsonc`): `mcp.ringle` remote server,
+  `{env:RINGLE_URL}/mcp` + `Authorization: Bearer {env:RINGLE_TOKEN_OPENCODE}`;
+  top-level `instructions: ["~/Obsidian/ringle/_agents/GLOBAL.md"]` (`~/`
+  expanded, missing file skipped silently). `protocol` option left at `auto`.
+  `CONFIGURATION.md` gains a ringle row.
+- omp: `config/omp/mcp.json` `ringle` http server (`${RINGLE_URL}`,
+  `${RINGLE_TOKEN_OMP}` expanded by omp); new `config/omp/AGENTS.md` (one
+  `@~/Obsidian/...GLOBAL.md` import) synced to `~/.omp/agent/AGENTS.md` by
+  `ompSyncConfig` (`AGENTS.md` added to the module's file list).
+- Claude Code (`home/modules/claude`): activation `claudeRingle` runs
+  `claude mcp add-json --scope user ringle ...` once (guarded by `mcp get`),
+  storing literal `${RINGLE_URL}` / `${RINGLE_TOKEN_CLAUDE_CODE}` (Claude Code
+  expands at load), and appends the `@~/Obsidian/ringle/_agents/GLOBAL.md`
+  import to `~/.claude/CLAUDE.md` if absent.
+- CLI: new `home/modules/ringle` installs wrapper `~/.local/bin/ringle` ->
+  `bun ~/projects/ringle/cli/main.ts`.
+- Not changed: openbot module. The container mounts `~/.omp` but passes no
+  `RINGLE_*` env and does not mount the vault, so its omp sees an unexpanded
+  `ringle` entry (failed connection) and an unresolved GLOBAL.md import.
+
+## 2026-11-24 — Claude Code + Claude Desktop via official upstream artifacts
+
+User: "let's install claude code and claude desktop", then "better to use
+official upstream approach than os package manager or nixpkgs".
+
+- New `home/modules/claude/default.nix` (imported in `home/common.nix`), both
+  installs from Anthropic's own artifacts, never nixpkgs/AUR:
+  - Claude Code: `claude.ai/install.sh` native installer (checksum-verified,
+    launcher `~/.local/bin/claude` -> `~/.local/share/claude/versions/`);
+    switches run `claude update`, which is a no-op when current.
+  - Claude Desktop: Anthropic publishes Linux only as an apt repo / `.deb`
+    (beta, Ubuntu/Debian; docs tell Arch users to run the CLI). Activation
+    reads the repo `Packages` index, installs the newest `amd64`/`arm64`
+    stanza into `~/.local/opt/claude-desktop/<version>` only when the version
+    changes, verifies the index SHA256, keeps the Debian layout (Electron
+    finds `resources` relative to the binary), and points `current` at it.
+    655 MB payload; older versions are pruned. `chrome-sandbox` is removed:
+    a user-owned copy of the root-owned SUID helper cannot work and only
+    disables the fallback userns sandbox.
+  - Wrapper `~/.local/bin/claude-desktop`, `com.anthropic.Claude.desktop`
+    (absolute Exec + actions), hicolor icons copied from the payload, and
+    `xdg-mime default` for `x-scheme-handler/claude`.
+- `home/modules/pacman/default.nix`: the AUR conflict query is now guarded
+  with `|| true`. Activation runs under `set -eu` + pipefail, so
+  `pacman -Qq ghostty ghostty-shell-integration ghostty-terminfo` returning 1
+  (none installed) killed the whole switch before `installPackages`.
+- Verified: switch exit 0; `claude --version` -> `2.1.331 (Claude Code)`;
+  `claude-desktop --version` -> `6.28899.6`; `ldd` no missing libs; window
+  renders (global-shortcut dialog); rerun reports "claude-desktop 6.28899.6
+  up to date" with no re-download; `xdg-mime query default
+  x-scheme-handler/claude` -> `com.anthropic.Claude.desktop`.
+
 ## 2026-11-16 — Hermes yohanes: Spotify plugin + OpenCode Go default/DeepSeek fallback
 
 User: "i need agentic assistant for spotify" and "lets add opencode-go as default then deepseek official api as fallback".

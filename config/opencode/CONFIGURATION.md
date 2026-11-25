@@ -223,6 +223,7 @@ Tool Calling V2 (built-in tool list; delegation via `subagent`; MCP/plugin/brows
 | cloudflare-bindings | remote `https://bindings.mcp.cloudflare.com/mcp` (`oauth: {}`) | Workers bindings: D1/KV/R2/Hyperdrive list+manage, `workers_list`. |
 | cloudflare-builds | remote `https://builds.mcp.cloudflare.com/mcp` (`oauth: {}`) | Workers Builds CI/CD: list builds for a Worker, get build details + logs. |
 | cloudflare-observability | remote `https://observability.mcp.cloudflare.com/mcp` (`oauth: {}`) | Workers structured logs/metrics inspection (`workers_get_worker`, log queries). |
+| ringle | remote `{env:RINGLE_URL}/mcp` (`type: remote`, header `Authorization: Bearer {env:RINGLE_TOKEN_OPENCODE}`) | Personal memory service (Cloudflare Worker, `~/projects/ringle`): `ringle_*` tools over Streamable HTTP, MCP 2026-07-28 (`protocol` left at `auto`). Static bearer token from `.env.toml`, no OAuth. `~/Obsidian/ringle/_agents/GLOBAL.md` is loaded through top-level `instructions` (`~/` expanded, missing file skipped silently). Added 2026-11-24. |
 
 **Cloudflare MCP auth:** OAuth for the four account-scoped servers completes on first tool use or via `opencode mcp auth <server>`; `cloudflare-docs` needs none. Verified live 2026-10-03 after hm-switch — servers appeared in the Code Mode catalog without an explicit auth prompt. Installed from the official agent-setup prompt (`developers.cloudflare.com/agent-setup/prompt.md`); the 16 Cloudflare skills (incl. `wrangler`, `workers-best-practices`, `durable-objects`, `agents-sdk`) live in `~/.agents/skills/`.
 
