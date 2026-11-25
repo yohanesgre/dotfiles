@@ -2,7 +2,24 @@
 
 Repo-level notes for coding agents. OpenCode-specific rules (tool calling,
 output compression, delegation, codegraph/jg routing) live in
-`config/opencode/AGENTS.md`.
+`config/opencode/AGENTS.md`. Global rules for every harness (Claude Code,
+omp, opencode, codex) live in `config/agents/RULES.md`; edit that file, not a
+per-harness copy.
+
+## Hosts and modules
+
+- `home/common.nix` is the platform-neutral base every host imports.
+  CachyOS-only modules (pacman, zsh, ghostty, fastfetch, neovim) live in
+  `home/profiles/cachyos.nix`, imported by `desktop` and `laptop`.
+  `yohanes@omarchy` imports the base only. A module that assumes pacman, zsh
+  or a CachyOS path belongs in the profile, not in `common.nix`.
+- Activation snippets are concatenated into one `set -eu -o pipefail`
+  script. Never `exit` inside a snippet (it ends the whole switch); use
+  `if/else` and `warn ... (continuing)`. Network installers must never block
+  a switch: end with `|| warn` and a final `true`.
+- Before committing, build every host:
+  `nix build --no-link .#homeConfigurations."yohanes@<host>".activationPackage`
+  for `desktop`, `laptop` and `omarchy`.
 
 ## Secrets and `.env.toml`
 
@@ -13,7 +30,9 @@ output compression, delegation, codegraph/jg routing) live in
 - Never copy a real value into the repo, a Nix store path, logs, AGENTS.md,
   chat, or a service unit. Reference the variable or file path instead.
 - `.env.toml` is loaded into the systemd user environment by
-  `home/modules/env` and sourced by `config/zsh/extra.zsh`.
+  `home/modules/env` and sourced by `config/zsh/extra.zsh`. The activation
+  exports it only inside a subshell, so later activation steps (bun/npx
+  installers) never see the secrets; keep it that way.
 
 ## OpenBot Docker server
 
@@ -23,8 +42,8 @@ Self-hosted OpenBot server as a Nix-managed Docker container in
 - Unit: `openbot.service` (systemd user, linger already on). The image is
   `ghcr.io/nightly-labs/openbot:0.52.1`; bump `version` and the seccomp hash
   together in the module.
-- The host Docker daemon comes from pacman; the unit uses
-  `pkgs.docker-client` only. No port is published: the container connects out
+- The host Docker daemon comes from the distro (pacman on CachyOS, Omarchy's
+  own `docker` package); the unit uses `pkgs.docker-client` only. No port is published: the container connects out
   to the account server and providers. Use the desktop/phone app or
   `openbot.run/app`.
 - Data is the named volume `openbot-data` mounted at `/data`; it contains the
@@ -42,6 +61,12 @@ Self-hosted OpenBot server as a Nix-managed Docker container in
   at `/data/projects`. OpenBot agents keep their OpenCode/DeepSeek provider
   and run `omp -p ...` under `/data/projects`. Do not mount `~/.pi`: that makes
   the managed Pi runtime exit (1).
+- `~/projects` is mounted read-write, so `dotfiles/.env.toml` is masked with a
+  read-only `/dev/null` bind at both container paths. Keep the mask when
+  changing mounts; other repos' secret files under `~/projects` are NOT masked.
+- Container omp has no ringle: the vault is not mounted (the GLOBAL.md import
+  stays unresolved) and `RINGLE_*` is not passed in. `config/agents/RULES.md`
+  does resolve, via the `~/projects` mount.
 - `~/.omp` is bind-mounted, so `/data/.omp` inside the container IS the host
   directory — same files, same inode. There is no separate container omp
   config: `~/.omp/agent/config.yml` is the single file both instances read,

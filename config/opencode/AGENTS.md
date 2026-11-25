@@ -15,7 +15,7 @@ Invoke: native `skill` tool first (use skill ID from `<available_skills>`). Fall
 Built-in tools: `read`, `glob`, `grep`, `edit`, `write`, `shell`, `webfetch`, `websearch`, `question`, `skill`, `subagent`, `execute`.
 
 - **Subagent delegation uses the `subagent` tool** — `subagent(agent, description, prompt, background?)`. Set `background: true` for async; pass the returned `sessionID` to continue that child. V2 has no `task()` or `delegate()`.
-- **MCP, plugin, and browser tools are Code Mode namespaces** — reach them through `execute`: `tools.engram.<tool>(...)`, `tools.codegraph.<tool>(...)`, `tools["jev-mcp"].<tool>(...)`, `tools.browser.<tool>(...)`. They are not directly callable tools.
+- **MCP, plugin, and browser tools are Code Mode namespaces** — reach them through `execute`: `tools.engram.<tool>(...)`, `tools.codegraph.<tool>(...)`, `tools["jev-mcp"].<tool>(...)`, `tools.ringle.<tool>(...)`, the five Cloudflare servers (`tools.cloudflare.<tool>(...)`, `tools["cloudflare-docs"].<tool>(...)`, …), `tools.browser.<tool>(...)`. They are not directly callable tools.
 - **Shell runs through the `shell` tool** — set `workdir` instead of `cd`; prefer the `rtk` token-optimized prefix.
 
 ## Caveman Mode — Output Compression
@@ -47,6 +47,7 @@ No self-reference. Never name or announce the style. No "caveman mode on", "me c
 **Subagents inherit this mandate.** Most custom agents (`~/.config/opencode/agents/*.md`) carry caveman output rules in their prompts — exceptions: `reviewer` (full prose, because compression drops the nuance findings need; `caveman` skill denied on that agent) and `vision` (compressed prose that keeps transcriptions verbatim — never truncates UI labels, chart values, or requested text). When delegating via `subagent`, include in the prompt: "Reply caveman-compressed: findings only, no filler, no process narration" — except when delegating to `reviewer` or `vision`. Subagent reports enter main context — a yappy subagent costs twice (its output + your reading of it); reviewer is the deliberate exception.
 
 ## Memory
+- Two layers: Engram (`mem_*`) is coding working memory; ringle (`ringle_*`) is the user's long-term thinking memory, with its rules in `GLOBAL.md`. Both `GLOBAL.md` and the shared `config/agents/RULES.md` load alongside this file through `opencode.jsonc` `instructions`.
 - At session start: `mem_current_project` to resolve the project, then `mem_context` to load recent session history and project context. Use `mem_search` for recall across sessions (`mem_timeline`/`mem_get_observation` for full content).
 - Save durable knowledge with `mem_save` (title/type/content) after completing bug fixes, making architecture decisions, or discovering non-obvious codebase patterns.
 - When a `mem_save` reports `judgment_required` conflicts, resolve them via `mem_judge`.
@@ -91,7 +92,7 @@ Natural-language code search: `jg "where is auth token validated"` returns relev
 | Caller | Access | Order |
 |--------|--------|-------|
 | `swe` | `shell: *` (unchanged) | jg one chained call (`command -v jg >/dev/null && jg "<query>"`), rc gate → else codegraph → `grep`/`glob` |
-| `build` | blanket allow (global `permission: allow`; no agent envelope) | jg when `command -v jg` succeeds and it is authenticated → else codegraph → `grep`/`glob` |
+| `build` | blanket allow (global `permission` `"*": "allow"`, only edits under `~/Obsidian/ringle/**` denied; no agent envelope) | jg when `command -v jg` succeeds and it is authenticated → else codegraph → `grep`/`glob` |
 | `researcher` | `shell` allowed for `jg *` + `command -v jg` ONLY; every other shell command stays denied | jg → codegraph → `grep`/`glob` |
 | `architect` | `shell` allowed for `jg *` + `command -v jg` ONLY (new — previously no shell at all); every other shell command stays denied | jg → codegraph → `grep`/`glob` |
 | `reviewer` | `shell: *` ask, but `jg *` + `command -v jg` explicitly allowed (frictionless, no prompt) | jg → codegraph → `grep`/`glob` |
@@ -111,7 +112,7 @@ Natural-language code search: `jg "where is auth token validated"` returns relev
 
 ## Jev — Typed Judgments
 
-`jev-mcp` is TypeSafe's typed judgment layer (@jkudish/jev-mcp, twelve tools), reached through `execute` (Code Mode): `tools["jev-mcp"].*`. Agents allowed to call it directly: `architect`, `researcher`, `reviewer`, `swe` (nested `jev-mcp_*` allow in their permission envelopes), plus the built-in `build` (blanket `permission: allow` — no envelope; the primary session likewise allows all tools). Use it often — cheap and fast (~150–500 ms, a fraction of a cent) — but ADVISORY only: never a completion signal, never a replacement for `reviewer`, CI, tests, or pasted evidence, never a blocker. Unreachable / error / `status: "invalid_response"` → skip and fall back. It is text-only and never touches the filesystem; everything it judges is what you send it.
+`jev-mcp` is TypeSafe's typed judgment layer (@jkudish/jev-mcp, twelve tools), reached through `execute` (Code Mode): `tools["jev-mcp"].*`. Agents allowed to call it directly: `architect`, `researcher`, `reviewer`, `swe` (nested `jev-mcp_*` allow in their permission envelopes), plus the built-in `build` (blanket `"*": "allow"` — no envelope; the primary session likewise allows all tools). Use it often — cheap and fast (~150–500 ms, a fraction of a cent) — but ADVISORY only: never a completion signal, never a replacement for `reviewer`, CI, tests, or pasted evidence, never a blocker. Unreachable / error / `status: "invalid_response"` → skip and fall back. It is text-only and never touches the filesystem; everything it judges is what you send it.
 
 - `jev_noul` — calibrated probability for propositions you state (≤64 batched per call): the general yes/no lever. Pass the state as `context`; label is `likely`/`unlikely`/`uncertain` at `auto_accept` (default 0.85).
 - `jev_verify` — one or more claims against evidence; per-claim `verified`/`contradicted`/`unsupported`, plus `same_subject` (a contradiction only stands if the evidence reports on the claim's own subject).
@@ -178,7 +179,7 @@ Natural-language code search: `jg "where is auth token validated"` returns relev
 | Code review before merge | `reviewer` | Adversarial, severity-graded findings |
 
 ### Parallel Execution Checklist
-Before using `subagent` for a parallel wave (background or issued together), verify (the default pack for one `jev_ask` over the proposed wave — § Jev; jev unavailable → verify manually):
+Before using `subagent` for a parallel wave (background or issued together), verify (the default pack for one batched `jev_noul` call over the proposed wave — § Jev; jev unavailable → verify manually):
 1. Subtasks don't share files (no write conflicts)
 2. Subtasks don't depend on each other's output
 3. Each prompt is self-contained with full context

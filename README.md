@@ -1,6 +1,6 @@
 # yohanes dotfiles — Nix flake + home-manager
 
-Reproducible dotfiles for CachyOS `x86_64-linux` (desktop + `dell-xps13` + `laptop` alias). Nix flakes + home-manager declare config only; binaries come from pacman/upstream. https://github.com/yohanesgre/dotfiles
+Reproducible dotfiles for `x86_64-linux`: CachyOS desktop and `dell-xps13` (aliases `laptop`, `dell-xps13-cachyos`), plus an Omarchy host. Nix flakes + home-manager declare config only; binaries come from pacman/upstream. https://github.com/yohanesgre/dotfiles
 
 ## Install
 
@@ -52,29 +52,37 @@ home/common.nix             # platform-neutral shared imports (every host)
 home/profiles/cachyos.nix   # CachyOS layer: pacman, zsh, ghostty, fastfetch, neovim
 home/hosts/{desktop,laptop}.nix   # CachyOS hosts: import the profile (desktop also hermes)
 home/hosts/omarchy.nix      # Omarchy host: shared base only, no CachyOS profile
-home/modules/pacman/        # declarative pacman + AUR list, synced every switch
-home/modules/upstream/      # bun / codegraph / rtk / icm / herdr / omp / jev-mcp installers
+home/modules/pacman/        # declarative pacman + AUR list, synced every switch (CachyOS profile)
+home/modules/upstream/      # bun / codegraph / rtk / engram / herdr / omp / jev-mcp / cf installers
 home/modules/manual/        # manual activation hook (no-op; installers live in upstream/)
-home/modules/               # env, shell, terminal, opencode, omp, claude, herdr, neovim, nix, hermes, skills
+home/modules/               # shared: env, opencode, codex, omp, claude, ringle, openbot, herdr, nix, skills
+                            # CachyOS profile: pacman, shell (zsh), terminal (ghostty), fastfetch, neovim
+                            # desktop only: hermes
+                            # claude/ = Claude Code + Desktop (upstream installers), ringle MCP, settings
+                            # ringle/ = ringle CLI wrapper + 5-min read-only vault pull timer
+                            # openbot/ = OpenBot server in Docker (see AGENTS.md)
                             # nix/ = weekly auto garbage collection (systemd user timer + sudo)
-config/                     # raw configs symlinked via xdg.configFile (omp: copied, see module)
+config/                     # raw configs symlinked via xdg.configFile (omp + some opencode files: copied, see modules)
+config/agents/RULES.md      # global agent rules shared by Claude Code, omp, opencode, codex
 config/skills/              # committed skills only: local-authored + wired upstream exceptions
 config/skills/sources.json  # externalized skill sources (per-project install manifest)
-scripts/                    # bootstrap, install-nix, hm-switch, pacman-sync, install-manual,
-                            # validate, validate-skills, check-secrets, skills-sync
+scripts/                    # bootstrap, install-nix, setup-nopasswd-sudo, hm-switch, pacman-sync,
+                            # install-manual, load-env, validate, validate-skills, check-secrets,
+                            # skills-sync, design-systems-sync, rapl-user-access,
+                            # hermes: render-hermes-config, sync-hermes-config.py, sync-hermes-plugins
 ```
 
 ## Package boundary
 
-- **Nix** — declarative config only (dotfiles, symlinks, activation scripts). No nixpkgs CLI packages; `home.packages` empty (policy 2026-09-07). Exceptions: `meslo-lgs-nf` (ghostty), `stdenv.cc.cc.lib` (opencode sharp).
-- **pacman/CachyOS** — stable CLI (git/curl/jq/ripgrep/fd/fzf/bat/eza/zoxide/nodejs/npm/go/neovim/zsh/p10k) plus GUI/GPU/DE/browsers/gaming (avoids nixGL mismatch). Declared in `home/modules/pacman`; installed if missing each switch.
+- **Nix** — declarative config only (dotfiles, symlinks, activation scripts). No nixpkgs CLI packages (policy 2026-09-07). `home.packages` exceptions: `meslo-lgs-nf` (ghostty), `stdenv.cc.cc.lib` (opencode sharp), and the `jev-mcp-keyfile` wrapper script.
+- **pacman/CachyOS** — stable CLI (git/curl/jq/ripgrep/fd/fzf/bat/eza/zoxide/nodejs/npm/go/neovim/fastfetch/zsh/p10k), declared in `home/modules/pacman` and installed if missing each switch. GUI/GPU/DE/browsers/gaming also come from pacman (avoids nixGL mismatch) but are installed by hand, not declared. Not used on the Omarchy host, where Omarchy owns packages.
 - **AUR (prebuilt)** — `ghostty-nightly-bin` and `ladybird-bin`: the repos ship `ghostty` 1.3.1 while upstream master is ahead (1.4.0 tagged 2026-10-27, no official Linux binaries; `ghostty-git` does not build with zig 0.17), and Ladybird has no repo package at all (only an AUR source build through vcpkg). Same pacman activation installs them via `yay`/`paru` — only when missing, never rebuilt on a switch — after removing the repo trio `ghostty`/`-shell-integration`/`-terminfo`; updates ride `yay -Syu`.
 - **Upstream > pacman** — if a tool ships `curl|sh`/`go install`/`npm`/`cargo`, prefer it over `pacman -S` (avoids distro lag). Installers run/update every switch.
 - **Dev shells** — `nix develop` pins per-project only (`default`: nodejs_22+go, `node24`); nothing global.
 
 ## Secrets
 
-`.env.toml` (gitignored, mode 0600) is loaded by `home/modules/env` into the systemd user environment. Never commit secrets. Enable the tracked pre-commit guard once per clone:
+`.env.toml` (gitignored, mode 0600) is loaded by `home/modules/env` into the systemd user environment and sourced by zsh (`config/zsh/extra.zsh`); bash on Omarchy does not source it. Never commit secrets. Enable the tracked pre-commit guard once per clone:
 
 ```bash
 git config core.hooksPath .githooks
