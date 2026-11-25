@@ -7,14 +7,12 @@
 
   programs.home-manager.enable = true;
 
+  # Platform-neutral base shared by every host. Distro-specific layers live in
+  # home/profiles (CachyOS: pacman, zsh, ghostty, fastfetch, neovim).
   imports = [
     ./modules/packages.nix
-    ./modules/pacman
     ./modules/upstream
     ./modules/manual
-    ./modules/shell/zsh.nix
-    ./modules/terminal/ghostty.nix
-    ./modules/fastfetch
     ./modules/env
     ./modules/opencode
     ./modules/codex
@@ -23,7 +21,6 @@
     ./modules/ringle
     ./modules/openbot
     ./modules/herdr
-    ./modules/neovim
     ./modules/nix
     ./modules/skills
   ];

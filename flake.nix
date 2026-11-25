@@ -36,6 +36,8 @@
       homeConfigurations."yohanes@dell-xps13" = mkHome ./home/hosts/laptop.nix;
       # alias: full hostname dell-xps13-cachyos -> same config
       homeConfigurations."yohanes@dell-xps13-cachyos" = mkHome ./home/hosts/laptop.nix;
+      # Omarchy (Arch + Hyprland): shared base without the CachyOS profile
+      homeConfigurations."yohanes@omarchy" = mkHome ./home/hosts/omarchy.nix;
 
       devShells.${system} = {
         default = pkgs.mkShell {

@@ -4,6 +4,29 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-11-25 — `yohanes@omarchy` host
+
+User: "plan omarchy host, however just name the alias yohanes@omarchy".
+
+- Omarchy on top of CachyOS conflicts (its guard rejects CachyOS, it replaces
+  `/etc/pacman.conf`, swaps the kernel, and its dotfiles overlap Home
+  Manager's), so the target is a fresh Omarchy ISO install with a slimmer host.
+- `home/profiles/cachyos.nix` (new): pacman, zsh, ghostty, fastfetch, neovim,
+  moved out of `home/common.nix`. `desktop.nix` and `laptop.nix` import it.
+- `home/hosts/omarchy.nix` (new) + flake alias `yohanes@omarchy`: shared base
+  only. Comments list what Omarchy owns, the two remaining overlaps
+  (`~/.config/opencode`, a second `claude` binary) and manual prerequisites
+  (Nix, nopasswd sudo for nix-gc, Docker group for openbot, `.env.toml`).
+- `scripts/hm-switch.sh`: auto-detects Omarchy from `/usr/share/omarchy` or
+  `~/.local/share/omarchy` before the hostname mapping (an unknown hostname
+  used to fall back to `dell-xps13`, i.e. the CachyOS profile).
+- Verified: desktop and laptop outputs match the previous commit (same
+  home-files list, same activate script apart from store hashes, same package
+  references; only fontconfig cache filenames differ). `yohanes@omarchy`
+  builds, `bash -n` passes, home-files are only `environment.d`, `opencode`,
+  `systemd`, `.local/bin` and `.local/share/applications`. Detection tested
+  with a fake `~/.local/share/omarchy`. Not applied on any Omarchy machine.
+
 ## 2026-11-25 — Activation hardening after config review
 
 User: "let's review this nix dotfiles configuration", then "Yes, fix them".

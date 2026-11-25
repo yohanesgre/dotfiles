@@ -13,7 +13,13 @@ done
 set -- "${ARGS[@]}"
 HOST="${1:-}"
 
-# auto-detect if no arg: use hostname, fallback to dell-xps13
+# auto-detect if no arg: Omarchy first (by its install markers, since the
+# hostname may be anything — even dell-xps13 after a reinstall, which would
+# otherwise apply the CachyOS profile), then hostname, fallback to dell-xps13
+if [ -z "$HOST" ] && { [ -d /usr/share/omarchy ] || [ -d "$HOME/.local/share/omarchy" ]; }; then
+    HOST="omarchy"
+    echo "→ auto HOST=omarchy (Omarchy install detected)" >&2
+fi
 if [ -z "$HOST" ]; then
     HOST="$(hostname 2>/dev/null || echo dell-xps13)"
     # normalize: full hostname -> short dell-xps13, homestation -> desktop
@@ -21,7 +27,7 @@ if [ -z "$HOST" ]; then
         dell-xps13-cachyos) HOST="dell-xps13" ;;
         dell-xps13*) HOST="dell-xps13" ;;
         homestation|desktop) HOST="desktop" ;;
-        desktop|laptop|dell-xps13) ;;
+        desktop|laptop|dell-xps13|omarchy) ;;
         *) echo "Unknown hostname $HOST, fallback to dell-xps13" >&2; HOST="dell-xps13" ;;
     esac
     echo "→ auto HOST=$HOST (from hostname)" >&2

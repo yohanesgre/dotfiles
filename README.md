@@ -10,8 +10,10 @@ No clone — direct from GitHub flake:
 sh <(curl -fsLS https://nixos.org/nix/install) --no-daemon   # or --daemon (needs sudo)
 source ~/.nix-profile/etc/profile.d/nix.sh
 nix run github:nix-community/home-manager -- switch --flake github:yohanesgre/dotfiles#yohanes@dell-xps13 -b backup
-# hosts: dell-xps13 | laptop | desktop
+# hosts: dell-xps13 | laptop | desktop | omarchy
 ```
+
+`omarchy` is for a machine installed from the Omarchy ISO (Arch + Hyprland). It applies the shared base only and leaves packages, the login shell (bash), nvim, fastfetch and the terminal to Omarchy; see `home/hosts/omarchy.nix` for prerequisites and the files both sides still touch. `scripts/hm-switch.sh` picks it automatically when `/usr/share/omarchy` or `~/.local/share/omarchy` exists. The `hm*` shortcuts below are zsh aliases, so on Omarchy run `scripts/hm-switch.sh` directly or add them to `~/.bashrc`.
 
 With clone (dev):
 
@@ -45,9 +47,11 @@ hm-validate  # scripts/validate.sh
 ## Layout
 
 ```
-flake.nix                   # nixpkgs-unstable + home-manager; mkHome (4 homeConfigurations); devShells; nixfmt
-home/common.nix             # shared config + imports
-home/hosts/{desktop,laptop}.nix   # host overrides (desktop imports hermes)
+flake.nix                   # nixpkgs-unstable + home-manager; mkHome (5 homeConfigurations); devShells; nixfmt
+home/common.nix             # platform-neutral shared imports (every host)
+home/profiles/cachyos.nix   # CachyOS layer: pacman, zsh, ghostty, fastfetch, neovim
+home/hosts/{desktop,laptop}.nix   # CachyOS hosts: import the profile (desktop also hermes)
+home/hosts/omarchy.nix      # Omarchy host: shared base only, no CachyOS profile
 home/modules/pacman/        # declarative pacman + AUR list, synced every switch
 home/modules/upstream/      # bun / codegraph / rtk / icm / herdr / omp / jev-mcp installers
 home/modules/manual/        # manual activation hook (no-op; installers live in upstream/)
