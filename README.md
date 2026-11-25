@@ -51,7 +51,7 @@ home/hosts/{desktop,laptop}.nix   # host overrides (desktop imports hermes)
 home/modules/pacman/        # declarative pacman + AUR list, synced every switch
 home/modules/upstream/      # bun / codegraph / rtk / icm / herdr / omp / jev-mcp installers
 home/modules/manual/        # manual activation hook (no-op; installers live in upstream/)
-home/modules/               # env, shell, terminal, opencode, omp, claude, herdr, neovim, nix, hermes, skills, gloss
+home/modules/               # env, shell, terminal, opencode, omp, claude, herdr, neovim, nix, hermes, skills
                             # nix/ = weekly auto garbage collection (systemd user timer + sudo)
 config/                     # raw configs symlinked via xdg.configFile (omp: copied, see module)
 config/skills/              # committed skills only: local-authored + wired upstream exceptions
@@ -64,7 +64,7 @@ scripts/                    # bootstrap, install-nix, hm-switch, pacman-sync, in
 
 - **Nix** — declarative config only (dotfiles, symlinks, activation scripts). No nixpkgs CLI packages; `home.packages` empty (policy 2026-09-07). Exceptions: `meslo-lgs-nf` (ghostty), `stdenv.cc.cc.lib` (opencode sharp).
 - **pacman/CachyOS** — stable CLI (git/curl/jq/ripgrep/fd/fzf/bat/eza/zoxide/nodejs/npm/go/neovim/zsh/p10k) plus GUI/GPU/DE/browsers/gaming (avoids nixGL mismatch). Declared in `home/modules/pacman`; installed if missing each switch.
-- **AUR (prebuilt)** — `ghostty-nightly-bin` only: the repos ship `ghostty` 1.3.1 while upstream master is ahead (1.4.0 tagged 2026-10-27, no official Linux binaries; `ghostty-git` does not build with zig 0.17). Same pacman activation installs it via `yay`/`paru` — only when missing, never rebuilt on a switch — after removing the repo trio `ghostty`/`-shell-integration`/`-terminfo`; updates ride `yay -Syu`.
+- **AUR (prebuilt)** — `ghostty-nightly-bin` and `ladybird-bin`: the repos ship `ghostty` 1.3.1 while upstream master is ahead (1.4.0 tagged 2026-10-27, no official Linux binaries; `ghostty-git` does not build with zig 0.17), and Ladybird has no repo package at all (only an AUR source build through vcpkg). Same pacman activation installs them via `yay`/`paru` — only when missing, never rebuilt on a switch — after removing the repo trio `ghostty`/`-shell-integration`/`-terminfo`; updates ride `yay -Syu`.
 - **Upstream > pacman** — if a tool ships `curl|sh`/`go install`/`npm`/`cargo`, prefer it over `pacman -S` (avoids distro lag). Installers run/update every switch.
 - **Dev shells** — `nix develop` pins per-project only (`default`: nodejs_22+go, `node24`); nothing global.
 

@@ -20,7 +20,7 @@
   # - jev-mcp: TypeSafe Jev MCP server, @jkudish/jev-mcp (opencode/codex/omp; bin in ~/.bun/bin).
   # - engram: Gentleman-Programming/engram — persistent memory for AI coding
   #   agents (Go single binary; checksum-verified tarball -> ~/.local/bin).
-  # Stable CLI (git/curl/jq/rg/fd/fzf/bat/eza/zoxide/nodejs/go/neovim/tmux)
+  # Stable CLI (git/curl/jq/rg/fd/fzf/bat/eza/zoxide/nodejs/go/neovim/fastfetch)
   # comes from pacman/CachyOS since 2026-09-07 — see home/modules/pacman
   # (no nixpkgs packages in the profile).
   home.activation.upstreamInstall = lib.hm.dag.entryAfter [ "installPackages" ] ''

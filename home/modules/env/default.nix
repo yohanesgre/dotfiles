@@ -42,7 +42,6 @@
         emit(k, v)
     PY
     ) || return 1
-          eval "$_out"
           _keys=$("$_py" - "$_toml_file" 2>/dev/null <<'PY' | xargs 2>/dev/null || true
     import sys, tomllib, pathlib
     p = pathlib.Path(sys.argv[1])
@@ -63,8 +62,12 @@
             print(kk)
     PY
     )
+          # Export only inside a subshell: the activation shell must not keep
+          # the secrets, or later steps (bun install --trust, npx skills, other
+          # @latest installers) would run third-party code with every key in env.
           if [ -n "$_keys" ]; then
-            ${pkgs.systemd}/bin/systemctl --user import-environment $_keys 2>/dev/null || true
+            ( eval "$_out"
+              ${pkgs.systemd}/bin/systemctl --user import-environment $_keys 2>/dev/null ) || true
           fi
           return 0
         }

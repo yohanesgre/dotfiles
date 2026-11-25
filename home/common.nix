@@ -25,7 +25,6 @@
     ./modules/herdr
     ./modules/neovim
     ./modules/nix
-    ./modules/gloss
     ./modules/skills
   ];
 }

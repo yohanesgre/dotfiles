@@ -7,6 +7,17 @@ let
   skillNames = builtins.attrNames committed;
   # shell-quoted list, interpolated into the activation script
   quotedNames = lib.concatMapStringsSep " " (n: "'${n}'") skillNames;
+
+  # Canonical skills that must NOT be mirrored into ~/.claude/skills because
+  # their name collides with a skill/command bundled in Claude Code itself
+  # (/code-review, /claude-api, /steward). Mirroring them would shadow or
+  # clash with the built-in.
+  claudeSkip = [
+    "code-review"
+    "claude-api"
+    "steward"
+  ];
+  claudeSkipList = " ${lib.concatStringsSep " " claudeSkip} ";
 in
 {
   # ~/.agents/skills MUST be a real directory — never a store/repo symlink.
@@ -41,29 +52,34 @@ in
   home.activation.goalH2HDependencies =
     lib.hm.dag.entryAfter [ "writeBoundary" "skillsLinks" "upstreamInstall" ]
       ''
+        # Warn and skip, never `exit`: activation snippets share one script, so
+        # exiting here would abort the whole switch, not just this step.
         SRC="$HOME/projects/dotfiles/config/skills/goal/runtime"
         BUN_BIN="$HOME/.bun/bin/bun"
+        EFFECTIVE="$HOME/.agents/skills/goal/runtime"
+        goal_skip=""
         for required in package.json bun.lock command-center.ts; do
           if [ ! -f "$SRC/$required" ]; then
-            echo "goal H2H: required runtime source is missing: $SRC/$required" >&2
-            exit 1
+            goal_skip="required runtime source is missing: $SRC/$required"
+            break
           fi
         done
-        EFFECTIVE="$HOME/.agents/skills/goal/runtime"
-        if ! EFFECTIVE_REAL=$(${pkgs.coreutils}/bin/realpath -e "$EFFECTIVE"); then
-          echo "goal H2H: installed runtime is missing: $EFFECTIVE" >&2
-          exit 1
+        if [ -z "$goal_skip" ]; then
+          if ! EFFECTIVE_REAL=$(${pkgs.coreutils}/bin/realpath -e "$EFFECTIVE" 2>/dev/null); then
+            goal_skip="installed runtime is missing: $EFFECTIVE"
+          elif [ "$EFFECTIVE_REAL" != "$(${pkgs.coreutils}/bin/realpath -e "$SRC")" ]; then
+            goal_skip="installed runtime $EFFECTIVE_REAL differs from intended source $SRC; preserved skill directories were not overwritten"
+          elif [ ! -x "$BUN_BIN" ]; then
+            goal_skip="bun is required to install pinned runtime dependencies"
+          fi
         fi
-        SOURCE_REAL=$(${pkgs.coreutils}/bin/realpath -e "$SRC")
-        if [ "$EFFECTIVE_REAL" != "$SOURCE_REAL" ]; then
-          echo "goal H2H: installed runtime $EFFECTIVE_REAL differs from intended source $SOURCE_REAL; preserved skill directories were not overwritten" >&2
-          exit 1
+        if [ -n "$goal_skip" ]; then
+          echo "goal H2H: $goal_skip — skipping (continuing)" >&2
+        else
+          (cd "$SRC" && "$BUN_BIN" install --frozen-lockfile --ignore-scripts) \
+            || echo "goal H2H: bun install failed (continuing)" >&2
         fi
-        if [ ! -x "$BUN_BIN" ]; then
-          echo "goal H2H: bun is required to install pinned runtime dependencies" >&2
-          exit 1
-        fi
-        (cd "$SRC" && "$BUN_BIN" install --frozen-lockfile --ignore-scripts)
+        unset goal_skip EFFECTIVE_REAL
       '';
 
   # Externalized skills install globally on every switch via `npx skills`
@@ -84,4 +100,48 @@ in
       fi
     fi
   '';
+
+  # Claude Code reads only ~/.claude/skills (it ignores ~/.agents/skills), so
+  # mirror the canonical root there as per-skill relative symlinks
+  # (../../.agents/skills/<name>). Same rules as skillsLinks: the root stays a
+  # real directory, real dirs (e.g. Paseo-managed paseo-*) are never
+  # clobbered, and only links that point into ~/.agents/skills are pruned
+  # (dangling = skill removed upstream; or now listed in claudeSkip).
+  # Runs last so freshly npx-installed skills are picked up in the same switch.
+  home.activation.skillsClaudeLinks =
+    lib.hm.dag.entryAfter [ "writeBoundary" "skillsLinks" "skillsSyncGlobal" ]
+      ''
+        AGENTS_ROOT="$HOME/.agents/skills"
+        CLAUDE_ROOT="$HOME/.claude/skills"
+        SKIP='${claudeSkipList}'
+        if [ -L "$CLAUDE_ROOT" ]; then
+          rm -- "$CLAUDE_ROOT"
+        fi
+        mkdir -p "$CLAUDE_ROOT"
+        linked=0
+        for src in "$AGENTS_ROOT"/*/; do
+          name="$(basename "$src")"
+          [ -f "$src/SKILL.md" ] || continue
+          case "$SKIP" in *" $name "*) continue ;; esac
+          dest="$CLAUDE_ROOT/$name"
+          if [ -L "$dest" ] || [ ! -e "$dest" ]; then
+            ln -sfn "../../.agents/skills/$name" "$dest"
+            linked=$((linked + 1))
+          fi
+        done
+        for dest in "$CLAUDE_ROOT"/*; do
+          [ -L "$dest" ] || continue
+          case "$(readlink "$dest")" in
+            ../../.agents/skills/* | "$AGENTS_ROOT"/*) ;;
+            *) continue ;;
+          esac
+          name="$(basename "$dest")"
+          if [ ! -e "$dest" ]; then
+            rm -- "$dest"
+            continue
+          fi
+          case "$SKIP" in *" $name "*) rm -- "$dest" ;; esac
+        done
+        echo "skills: mirrored $linked skills into ~/.claude/skills"
+      '';
 }

@@ -93,6 +93,10 @@ in
         # the repo must also appear at the same absolute path the links name.
         + " -v ${config.home.homeDirectory}/.agents:/data/.agents:ro"
         + " -v ${config.home.homeDirectory}/projects:${config.home.homeDirectory}/projects"
+        # ~/projects contains dotfiles/.env.toml (every secret). Mask it with an
+        # empty read-only file at both paths so container agents cannot read it.
+        + " -v /dev/null:/data/projects/dotfiles/.env.toml:ro"
+        + " -v /dev/null:${config.home.homeDirectory}/projects/dotfiles/.env.toml:ro"
         + " -v ${ompWrapper}:/usr/local/bin/omp:ro"
         + " ${image}";
       ExecStop = "-${docker} stop -t 60 openbot";

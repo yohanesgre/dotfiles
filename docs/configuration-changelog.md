@@ -4,6 +4,28 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-11-25 — Activation hardening after config review
+
+User: "let's review this nix dotfiles configuration", then "Yes, fix them".
+
+- Home Manager joins every activation snippet into one `set -eu -o pipefail`
+  script, so `exit` in a snippet ends the whole switch. `pacmanSync` (no
+  pacman) and `codexMcpServers` (no codex) used `exit 0`, silently skipping
+  every later step; `goalH2HDependencies` used `exit 1` five times, aborting
+  the switch. All three now warn and skip with `if/else`.
+- `loadDotEnv` no longer `eval`s `.env.toml` into the activation shell; the
+  export + `systemctl --user import-environment` run in a subshell. Before,
+  later steps (`bun install -g --trust`, `npx skills`, `@latest` installers)
+  ran third-party code with every secret in their environment.
+- `openbot.service`: `dotfiles/.env.toml` is masked with a read-only
+  `/dev/null` bind at both container paths of `~/projects`. Takes effect on
+  `systemctl --user restart openbot`.
+- `scripts/pacman-sync.sh` gains `fastfetch` (drifted from the Nix list);
+  the upstream module comment no longer claims `tmux` comes from pacman.
+- Verified: `nix fmt --check`; both `desktop` and `laptop` activation
+  packages build; `bash -n` passes on the generated `activate`; no top-level
+  `exit 0` remains in it. Not yet switched.
+
 ## 2026-11-25 — ringle vault write guard for AI harnesses
 
 User: agents must not write to `~/Obsidian/ringle` (Remotely Save syncs local
@@ -55,6 +77,40 @@ harnesses and install its CLI.
   `RINGLE_*` env and does not mount the vault, so its omp sees an unexpanded
   `ringle` entry (failed connection) and an unresolved GLOBAL.md import.
 
+## 2026-11-24 — Claude Code skills mirror `~/.agents/skills`
+
+User: "I think we need to sync claude code skill configuration with this
+dotfiles".
+
+- Claude Code reads only `~/.claude/skills`, which held 15 hand-made links +
+  6 Paseo-managed dirs, so most canonical skills were invisible to it.
+- New activation `skillsClaudeLinks` in `home/modules/skills/default.nix`
+  (after `skillsLinks` + `skillsSyncGlobal`): every `~/.agents/skills/<name>`
+  with a `SKILL.md` gets a relative link
+  `~/.claude/skills/<name> -> ../../.agents/skills/<name>`. Real dirs (Paseo)
+  are never clobbered; only links into `~/.agents/skills` are pruned (dangling
+  or skipped). `~/.claude/skills` is kept a real directory.
+- `claudeSkip` excludes names bundled in Claude Code itself: `code-review`,
+  `claude-api`, `steward`.
+- Verified: activation package builds; the extracted step ran live → 188
+  mirrored + 6 Paseo dirs, 0 dangling, skip names absent; re-run idempotent.
+
+## 2026-11-24 — Gloss removed
+
+User: "let's remove \"gloss\" app".
+
+- Deleted `home/modules/gloss/` (Rust CLI, Plasma 6 QML plank/applet, tests,
+  recorded fixtures) and its import in `home/common.nix`.
+- `config/opencode/CONFIGURATION.md`: Gloss section removed. `README.md`:
+  `gloss` dropped from the module list. `.env.toml.example`: the
+  `GEMINI_API_KEY` block removed — gloss was its only consumer.
+- System cleanup (the module's activation left these outside Nix control):
+  removed plasmoid `~/.local/share/plasma/plasmoids/org.gloss.translator`, the
+  panel widget, `Meta+Ctrl+G` shortcut entry, `~/.config/gloss/` (key) and
+  `~/.cache/gloss/` (redb lookup cache).
+- Verified: `scripts/hm-switch.sh` exit 0; `gloss` no longer on PATH; `~/.config/gloss/config.toml` symlink gone; `org.gloss.translator` absent
+  from `plasma-org.kde.plasma.desktop-appletsrc` and `kglobalshortcutsrc`.
+
 ## 2026-11-24 — Claude Code + Claude Desktop via official upstream artifacts
 
 User: "let's install claude code and claude desktop", then "better to use
@@ -86,6 +142,20 @@ official upstream approach than os package manager or nixpkgs".
   renders (global-shortcut dialog); rerun reports "claude-desktop 6.28899.6
   up to date" with no re-download; `xdg-mime query default
   x-scheme-handler/claude` -> `com.anthropic.Claude.desktop`.
+
+## 2026-11-24 — Ladybird browser via AUR `ladybird-bin`
+
+User: "let's install ladybird browser".
+
+- `home/modules/pacman/default.nix`: `aurPackages` gains `ladybird-bin`
+  (repack of the official `ladybird_2026.47.7-1~ubuntu26.04_amd64.deb` from
+  `apt.ladybird.org`; the repo has no `ladybird` and the AUR `ladybird`
+  package compiles the same tag from source with vcpkg/cmake/ninja). No
+  `aurConflicts` entry — nothing in the repos provides `ladybird`.
+- `scripts/pacman-sync.sh`: same AUR list.
+- `README.md`: AUR bullet now names both prebuilt packages.
+- Verified: `pacman-sync` installed `ladybird-bin`; `/usr/bin/ladybird` and
+  `org.ladybird.Ladybird.desktop` present, `ldd` resolves every lib.
 
 ## 2026-11-16 — Hermes yohanes: Spotify plugin + OpenCode Go default/DeepSeek fallback
 

@@ -5,14 +5,16 @@ set -u
 
 PKGS=(
   git curl wget jq ripgrep fd fzf bat eza zoxide
-  nodejs npm go neovim
+  nodejs npm go neovim fastfetch
   zsh zsh-theme-powerlevel10k
 )
 
 # AUR. ghostty-nightly-bin repackages prebuilt ghostty master builds; the repo
 # `ghostty` lags upstream and the source package (ghostty-git) does not build
 # with zig 0.17 (dependency archives land where --system expects dirs).
-AUR_PKGS=(ghostty-nightly-bin)
+# ladybird-bin repacks the official prebuilt .deb (apt.ladybird.org); the AUR
+# `ladybird` package compiles the same tag from source (vcpkg + cmake, hours).
+AUR_PKGS=(ghostty-nightly-bin ladybird-bin)
 AUR_CONFLICTS=(ghostty ghostty-shell-integration ghostty-terminfo)
 
 if ! command -v pacman >/dev/null 2>&1; then
