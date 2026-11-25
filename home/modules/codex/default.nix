@@ -1,5 +1,10 @@
 { lib, ... }:
 {
+  # Codex's global instructions file. Codex has no `@` import syntax, so the
+  # file IS the shared rules (config/agents/RULES.md). No ringle wiring for
+  # codex yet: no MCP entry and no GLOBAL.md.
+  home.file.".codex/AGENTS.md".source = ../../../config/agents/RULES.md;
+
   home.activation.codexMcpServers = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     set -u
     CODEX_BIN="$HOME/.local/bin/codex"

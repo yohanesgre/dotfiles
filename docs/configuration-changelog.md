@@ -4,6 +4,30 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-11-25 — Shared agent rules file + Claude Code attribution off
+
+User: "review agents.md integration with ringle. also check global agent rule
+for claude code", then "Yes, fix them".
+
+- `config/agents/RULES.md` (new): cross-harness rules (no `Co-Authored-By` /
+  AI attribution). One source instead of a line per harness:
+  - Claude Code: `claudeRingle` now ensures a second `@` import line in
+    `~/.claude/CLAUDE.md` (the file itself stays unversioned)
+  - omp: second `@` line in `config/omp/AGENTS.md` (inside OpenBot `~` is
+    `/data`, and `~/projects` is mounted at `/data/projects`, so it resolves)
+  - opencode: second `instructions` entry; the duplicate line in
+    `config/opencode/AGENTS.md` removed
+  - codex: `home.file.".codex/AGENTS.md"` links to it (codex has no `@`
+    imports). Codex still has no ringle MCP or GLOBAL.md.
+- Claude Code: `claudeRingleVaultGuard` also sets `attribution.commit` and
+  `attribution.pr` to `""`. A CLAUDE.md rule alone does not stop Claude
+  Code's own trailer. The deny rule path now uses `config.home.homeDirectory`.
+- Applied live: `~/.claude/CLAUDE.md`, `~/.claude/settings.json`,
+  `~/.omp/agent/AGENTS.md`. opencode and codex take effect on the next switch.
+- Verified: desktop, laptop and omarchy build; generated settings step run
+  twice on a scratch home (second run no-op, existing keys kept); Claude Code
+  dropped its attribution instruction right after the live settings change.
+
 ## 2026-11-25 — `yohanes@omarchy` host
 
 User: "plan omarchy host, however just name the alias yohanes@omarchy".

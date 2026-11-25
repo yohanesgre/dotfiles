@@ -217,13 +217,16 @@ in
         || echo "claudeRingle: could not register ringle MCP" >&2
     fi
 
-    IMPORT='@~/Obsidian/ringle/_agents/GLOBAL.md'
+    # Second import: config/agents/RULES.md, the cross-harness rules shared
+    # with omp, opencode and codex (versioned here, unlike CLAUDE.md itself).
     MEMORY="$HOME/.claude/CLAUDE.md"
     mkdir -p "$HOME/.claude"
-    if ! grep -qsxF "$IMPORT" "$MEMORY"; then
-      printf '%s\n' "$IMPORT" >> "$MEMORY"
-      echo "claudeRingle: added GLOBAL.md import to ~/.claude/CLAUDE.md"
-    fi
+    for IMPORT in '@~/Obsidian/ringle/_agents/GLOBAL.md' '@~/projects/dotfiles/config/agents/RULES.md'; do
+      if ! grep -qsxF "$IMPORT" "$MEMORY"; then
+        printf '%s\n' "$IMPORT" >> "$MEMORY"
+        echo "claudeRingle: added $IMPORT to ~/.claude/CLAUDE.md"
+      fi
+    done
 
     # never block switch
     true
@@ -242,6 +245,11 @@ in
   # ~/.claude/settings.json is user-owned (hooks etc.), so it is not templated:
   # jq only ADDS missing deny entries, preserves everything else, never removes,
   # and leaves an unparseable file untouched.
+  #
+  # Same pass sets `attribution.commit` / `attribution.pr` to "" (2026-11-25):
+  # Claude Code appends its own Co-Authored-By trailer and PR footer unless
+  # these are empty, regardless of what CLAUDE.md says. Policy lives in
+  # config/agents/RULES.md; this is the harness-level enforcement.
   home.activation.claudeRingleVaultGuard = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     set -u
     SETTINGS="$HOME/.claude/settings.json"
@@ -253,14 +261,16 @@ in
             .permissions.deny = (
               (.permissions.deny // []) as $d
               | $d + ([
-                  "Edit(//home/yohanes/Obsidian/ringle/**)",
+                  "Edit(/${config.home.homeDirectory}/Obsidian/ringle/**)",
                   "Edit(~/Obsidian/ringle/**)"
                 ] | map(select(. as $r | $d | index($r) | not)))
-            )' "$SETTINGS" > "$tmp" \
+            )
+            | .attribution.commit = ""
+            | .attribution.pr = ""' "$SETTINGS" > "$tmp" \
          && ! cmp -s "$tmp" "$SETTINGS"; then
         chmod --reference="$SETTINGS" "$tmp"
         mv -f "$tmp" "$SETTINGS"
-        echo "claudeRingleVaultGuard: added ringle vault Edit deny rules"
+        echo "claudeRingleVaultGuard: updated vault deny rules / attribution"
       else
         rm -f "$tmp"
       fi

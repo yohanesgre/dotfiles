@@ -100,6 +100,10 @@
   // ringle vault instructions (2026-11-24): `~/` is expanded by opencode's
   // instruction loader; a missing file matches nothing and is skipped silently,
   // so this is safe before ~/Obsidian/ringle/_agents/GLOBAL.md exists.
-  "instructions": ["~/Obsidian/ringle/_agents/GLOBAL.md"],
+  // config/agents/RULES.md: cross-harness rules shared with Claude Code, omp, codex.
+  "instructions": [
+    "~/Obsidian/ringle/_agents/GLOBAL.md",
+    "~/projects/dotfiles/config/agents/RULES.md"
+  ],
   "shell": "/usr/bin/zsh"
 }
