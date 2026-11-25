@@ -196,6 +196,7 @@ Before using `subagent` for a parallel wave (background or issued together), ver
 - Never commit without running tests first
 - **NEVER commit changes unless the user explicitly asks you to**
 - **Never push, publish, or modify remote state without explicit user request**
+- **Never add a `Co-Authored-By:` trailer or any AI attribution line to commit messages or PR descriptions**
 
 ## Safety
 - Never modify `.env` files or files containing credentials.
