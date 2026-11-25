@@ -4,6 +4,29 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-11-25 — Orchestration maps rebuilt for native lanes
+
+User: "better to rebuild the maps make it better docs that reflect current
+state".
+
+- The three maps in `docs/` described the pane-era design (luvus panes,
+  `wave-wait.ts`, `cli-reference.md`) replaced by native subagent lanes in
+  `1004638` (2026-10-23). Rebuilt from a `path:line` inventory of the current
+  orchestration, goal (incl. `runtime/`) and work-plans skills:
+  - `architecture-orchestration.html`: `/goal` command center (H2H over ACP),
+    coordinator, native lanes, worktrees, lane-verify, review, GitHub, state
+  - `orchestration-wave-running.html`: one wave, 8 coordinator steps, exits
+  - `architecture-orchestration-logging.html`: runlog/run-report/diagnosis
+  Same filenames; shared nav between the three.
+- `docs/README.md` (new): which docs are current state, which are dated.
+- Watch item found while mapping: H2H `start` fails with `version_drift` on
+  this machine (runtime pins omp 18.17.0 / opencode 2.2.5; installed omp
+  19.2.0 / opencode 2.4.1). Single-plan `/goal` and `/orchestrate` are fine.
+  Not fixed here.
+- Verified: `check-svg-overlaps.py` clean on all three (14/12/8 nodes),
+  `render-check.sh` fresh PNGs reviewed; selftests lane-verify 9/9, logging
+  7/7; goal runtime tests 24/27 (3 = the version drift).
+
 ## 2026-11-25 — Shared agent rules file + Claude Code attribution off
 
 User: "review agents.md integration with ringle. also check global agent rule

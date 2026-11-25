@@ -1,15 +1,9 @@
 <!DOCTYPE html>
-<!--
-  Runtime view: one orchestration wave with three lanes running in parallel.
-  Hand-authored 2026-10-02 from the orchestration skill sources (PR-first close-out change included).
-  Durations are illustrative (15/20/35 min lane runs, 12 min reviews).
-  Verify with architecture-viz scripts: check-svg-overlaps.py (svg 0 + 1) + render-check.sh.
--->
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>orchestration — a wave in flight</title>
+<title>Orchestration — a wave in flight</title>
 <style>
   :root{
     --bg:#0a0e14; --panel:#101826; --panel2:#0c121c; --line:#1e2a3a;
@@ -41,6 +35,7 @@
   .legend span{display:inline-flex;align-items:center;gap:7px}
   .legend i{width:10px;height:10px;border-radius:3px}
   .swatch{width:26px;height:0;border-top:2px solid #7c8ea6}
+  .swatch.dash{border-top-style:dashed}
   .n rect{fill:var(--g);stroke:var(--g);fill-opacity:.07;stroke-width:1.3}
   .n .t{font:600 14px system-ui,-apple-system,"Segoe UI",sans-serif;fill:#f2f6fb}
   .n .s{font:11px var(--mono);fill:var(--muted)}
@@ -54,8 +49,16 @@
   .edge{fill:none;stroke:#7c8ea6;stroke-width:1.6}
   .edge.dash{stroke-dasharray:6 5}
   .elabel{font:11px var(--mono);fill:#a9bacd;paint-order:stroke;stroke:var(--panel2);stroke-width:4px;stroke-linejoin:round}
-  .rlabel{font:11px var(--mono);fill:var(--muted)}
-  .tick{font:10.5px var(--mono);fill:var(--faint)}
+  .steps{list-style:none;margin:0;padding:0;counter-reset:step}
+  .steps li{position:relative;padding:0 0 18px 46px;counter-increment:step}
+  .steps li::before{content:counter(step);position:absolute;left:0;top:1px;width:26px;height:26px;border-radius:8px;
+    background:rgba(242,179,68,.12);border:1px solid rgba(242,179,68,.5);color:var(--a);font:600 12px/25px var(--mono);text-align:center}
+  .steps li::after{content:"";position:absolute;left:13px;top:31px;bottom:2px;width:1px;background:var(--line)}
+  .steps li:last-child::after{display:none}
+  .steps .st{font-weight:600;font-size:14px}
+  .steps .note{color:var(--muted);font-size:13px;margin-top:2px}
+  .tag{display:inline-block;font:10.5px/1 var(--mono);padding:4px 7px;border-radius:6px;margin:0 6px 4px 0;
+    background:rgba(148,163,184,.10);border:1px solid rgba(148,163,184,.35);color:#b8c4d4}
   .rulelist{margin:0;padding:0 0 0 18px;color:var(--muted);font-size:13.5px}
   .rulelist li{margin:0 0 6px}
   .rulelist b{color:var(--text)}
@@ -70,320 +73,215 @@
   .sev{font:10.5px/1 var(--mono);padding:4px 7px;border-radius:6px;white-space:nowrap}
   .sev.warn{background:rgba(248,113,113,.10);border:1px solid rgba(248,113,113,.4);color:var(--danger)}
   .sev.soft{background:rgba(148,163,184,.10);border:1px solid rgba(148,163,184,.35);color:#b8c4d4}
-  table{border-collapse:collapse;width:100%;font-size:13px;color:var(--muted)}
-  th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line)}
-  th{color:var(--text);font-weight:600;font-size:12px}
   footer{color:var(--faint);font-size:12.5px;border-top:1px solid var(--line);margin-top:26px;padding-top:18px}
+
+  .nav{display:flex;flex-wrap:wrap;gap:8px;margin:-18px 0 26px;font-size:13px}
+  .nav a{color:var(--c);text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:5px 10px;background:var(--panel)}
+  .nav a[aria-current]{color:var(--text);border-color:var(--c)}
 </style>
 </head>
 <body>
 <div class="wrap">
-
   <header>
-    <div class="kicker">Runtime View</div>
-    <h1>a wave in flight — three lanes, one orchestrator</h1>
-    <p class="sub">What the wall clock looks like while workers run in parallel: dispatch is a batch, the join is a single wait, and lanes close out (PR) as they land — reviewers run over the open PRs. Durations are illustrative; the mechanics and line refs are real.</p>
-    <div class="chips">
-      <span class="chip">wall clock = <b>max(tᵢ)</b>, not Σtᵢ</span>
-      <span class="chip">3 lanes <b>+ steward serial</b></span>
-      <span class="chip">early close-out via <b>--any</b></span>
-      <span class="chip"><code>wave-wait.ts</code></span>
-      <span class="chip">snapshot <b>2026-10-02</b></span>
-    </div>
+    <div class="kicker">Runtime view</div>
+    <h1>A wave in flight</h1>
+    <p class="sub">What the coordinator does with one frozen plan: one gate, parallel native lanes, per-lane PRs, review and CI, merge, and every exit along the way.</p>
+    <div class="chips"><span class="chip"><b>8</b> coordinator steps</span><span class="chip">lanes fire as <b>one batch</b></span><span class="chip">idle cap <b>3</b> · hard cap <b>5</b></span><span class="chip">gate lapses <b>72 h</b></span></div>
   </header>
-
+<nav class="nav" aria-label="Orchestration maps">
+  <a href="architecture-orchestration.html">Architecture</a>
+  <a href="orchestration-wave-running.html" aria-current="page">A wave in flight</a>
+  <a href="architecture-orchestration-logging.html">Run logging</a>
+</nav>
   <section>
-    <h2><span class="dot" style="background:var(--e)"></span>Timeline — the parallel window</h2>
-    <p class="hint">Shaded stages = how many lanes are still running (3 → 2 → 1). Bars are illustrative durations: lane A 35 min, lane B 20 min, lane C 15 min, reviews 12 min (over the open PRs). Everything the orchestrator does while the lanes run happens inside one <code>wave-wait</code>.</p>
-    <svg class="graph" viewBox="0 0 1440 560" role="img" aria-label="parallel wave timeline">
-      <defs>
-        <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
-          <circle cx="1.3" cy="1.3" r="1.3" fill="#182234"/>
-        </pattern>
-        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" fill="#7c8ea6"/>
-        </marker>
-      </defs>
-      <rect width="1440" height="560" fill="url(#dots)"/>
-
-      <!-- in-flight stage shades (background) -->
-      <rect x="355" y="56" width="246" height="396" fill="#4ade80" fill-opacity="0.05"/>
-      <rect x="601" y="56" width="83" height="396" fill="#4ade80" fill-opacity="0.035"/>
-      <rect x="684" y="56" width="246" height="396" fill="#4ade80" fill-opacity="0.02"/>
-
-      <!-- tick gridlines -->
-      <line x1="355" y1="56" x2="355" y2="452" stroke="#1e2a3a"/>
-      <line x1="470" y1="56" x2="470" y2="452" stroke="#1e2a3a"/>
-      <line x1="585" y1="56" x2="585" y2="452" stroke="#1e2a3a"/>
-      <line x1="700" y1="56" x2="700" y2="452" stroke="#1e2a3a"/>
-      <line x1="815" y1="56" x2="815" y2="452" stroke="#1e2a3a"/>
-      <line x1="930" y1="56" x2="930" y2="452" stroke="#1e2a3a"/>
-      <line x1="1045" y1="56" x2="1045" y2="452" stroke="#1e2a3a"/>
-      <line x1="1160" y1="56" x2="1160" y2="452" stroke="#1e2a3a"/>
-      <line x1="1275" y1="56" x2="1275" y2="452" stroke="#1e2a3a"/>
-      <line x1="1390" y1="56" x2="1390" y2="452" stroke="#1e2a3a"/>
-
-      <!-- per-lane trigger edges: lane return → review → close-out -->
-      <path class="edge" d="M550,276 V285 H650 V294" marker-end="url(#ah)"/>
-      <path class="edge" d="M700,332 V341 H850 V276" marker-end="url(#ah)"/>
-      <path class="edge" d="M670,220 V232 H960 V369 H881" marker-end="url(#ah)"/>
-      <path class="edge" d="M800,388 V398 H1100 V201 H1029" marker-end="url(#ah)"/>
-      <path class="edge" d="M930,145 H1050 V406" marker-end="url(#ah)"/>
-      <path class="edge" d="M1127,425 H1200 V164" marker-end="url(#ah)"/>
-      <path class="edge" d="M1045,89 H1275" marker-end="url(#ah)"/>
-      <path class="edge" d="M355,89 H367" marker-end="url(#ah)"/>
-
-      <!-- axis labels -->
-      <text class="tick" x="240" y="44" text-anchor="middle">fire</text>
-      <text class="tick" x="355" y="44" text-anchor="middle">T+0</text>
-      <text class="tick" x="470" y="44" text-anchor="middle">7</text>
-      <text class="tick" x="585" y="44" text-anchor="middle">14</text>
-      <text class="tick" x="700" y="44" text-anchor="middle">21</text>
-      <text class="tick" x="815" y="44" text-anchor="middle">28</text>
-      <text class="tick" x="930" y="44" text-anchor="middle">35</text>
-      <text class="tick" x="1045" y="44" text-anchor="middle">42</text>
-      <text class="tick" x="1160" y="44" text-anchor="middle">49</text>
-      <text class="tick" x="1275" y="44" text-anchor="middle">56</text>
-      <text class="tick" x="1390" y="44" text-anchor="middle">63 min</text>
-
-      <!-- row labels -->
-      <text class="rlabel" x="222" y="94" text-anchor="end">Orchestrator</text>
-      <text class="rlabel" x="222" y="150" text-anchor="end">Lane A · swe · ~35m</text>
-      <text class="rlabel" x="222" y="206" text-anchor="end">Lane B · swe · ~20m</text>
-      <text class="rlabel" x="222" y="262" text-anchor="end">Lane C · designer · ~15m</text>
-      <text class="rlabel" x="222" y="318" text-anchor="end">Reviewer C</text>
-      <text class="rlabel" x="222" y="374" text-anchor="end">Reviewer B</text>
-      <text class="rlabel" x="222" y="430" text-anchor="end">Reviewer A</text>
-
-      <!-- stage labels -->
-      <text class="elabel" x="478" y="64" text-anchor="middle">3 lanes in flight</text>
-      <text class="elabel" x="642" y="64" text-anchor="middle">2 lanes</text>
-      <text class="elabel" x="807" y="64" text-anchor="middle">1 lane</text>
-
-      <!-- orchestration bars -->
-      <g class="n svc" transform="translate(240,70)">
-        <rect width="115" height="38" rx="8"/>
-        <text class="s" x="12" y="22">fire 3 lanes</text>
-      </g>
-      <g class="n svc" transform="translate(367,70)">
-        <rect width="563" height="38" rx="8"/>
-        <text class="s" x="12" y="22">wave-wait: join + close out on --any</text>
-      </g>
-      <g class="n svc" transform="translate(930,70)">
-        <rect width="115" height="38" rx="8"/>
-        <text class="s" x="12" y="22">verify wave</text>
-      </g>
-      <g class="n svc" transform="translate(1275,70)">
-        <rect width="115" height="38" rx="8"/>
-        <text class="s" x="12" y="22">report · DONE</text>
-      </g>
-
-      <!-- lane A -->
-      <g class="n cons" transform="translate(355,126)">
-        <rect width="575" height="38" rx="8"/>
-        <text class="s" x="12" y="22">swe · opencode run --auto</text>
-      </g>
-      <g class="n svc" transform="translate(1127,126)">
-        <rect width="148" height="38" rx="8"/>
-        <text class="s" x="12" y="22">merge (both green)</text>
-      </g>
-
-      <!-- lane B -->
-      <g class="n cons" transform="translate(355,182)">
-        <rect width="329" height="38" rx="8"/>
-        <text class="s" x="12" y="22">swe · run (~20m)</text>
-      </g>
-      <g class="n svc" transform="translate(881,182)">
-        <rect width="148" height="38" rx="8"/>
-        <text class="s" x="12" y="22">merge (both green)</text>
-      </g>
-
-      <!-- lane C -->
-      <g class="n cons" transform="translate(355,238)">
-        <rect width="246" height="38" rx="8"/>
-        <text class="s" x="12" y="22">designer · run (~15m)</text>
-      </g>
-      <g class="n svc" transform="translate(798,238)">
-        <rect width="148" height="38" rx="8"/>
-        <text class="s" x="12" y="22">merge (both green)</text>
-      </g>
-
-      <!-- reviewers -->
-      <g class="n tool" transform="translate(601,294)">
-        <rect width="197" height="38" rx="8"/>
-        <text class="s" x="12" y="22">PR opens · review (12m)</text>
-      </g>
-      <g class="n tool" transform="translate(684,350)">
-        <rect width="197" height="38" rx="8"/>
-        <text class="s" x="12" y="22">PR opens · review</text>
-      </g>
-      <g class="n tool" transform="translate(930,406)">
-        <rect width="197" height="38" rx="8"/>
-        <text class="s" x="12" y="22">PR opens · review</text>
-      </g>
-
-      <!-- event captions -->
-      <text class="elabel" x="240" y="500" text-anchor="start">T+0 — batch dispatch: every pane fired</text>
-      <text class="elabel" x="601" y="500" text-anchor="start">first return → close-out C + reviewer (--any)</text>
-      <text class="elabel" x="930" y="500" text-anchor="start">wave complete → verify</text>
-    </svg>
+    <h2><span class="dot"></span>One wave, start to merge</h2>
+    <p class="hint">Left column is the coordinator; the middle box is the wave's native lanes running in parallel; the right column is where a step leaves the happy path.</p>
+    <svg class="graph" viewBox="0 0 1440 1380" role="img" aria-label="One orchestration wave from frozen plan to merge, with exits">
+<defs><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1.3" cy="1.3" r="1.3" fill="#182234"/></pattern><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7c8ea6"/></marker></defs>
+<rect width="1440" height="1380" fill="url(#dots)"/>
+<path class="edge" d="M230,128 V210" marker-end="url(#ah)"/>
+<path class="edge" d="M230,298 V380" marker-end="url(#ah)"/>
+<path class="edge" d="M230,468 V550" marker-end="url(#ah)"/>
+<path class="edge" d="M230,638 V720" marker-end="url(#ah)"/>
+<path class="edge" d="M230,808 V890" marker-end="url(#ah)"/>
+<path class="edge" d="M230,978 V1060" marker-end="url(#ah)"/>
+<path class="edge" d="M230,1148 V1230" marker-end="url(#ah)"/>
+<path class="edge" d="M400,424 H540" marker-end="url(#ah)"/>
+<path class="edge dash" d="M540,594 H400" marker-end="url(#ah)"/>
+<path class="edge" d="M400,84 H1060" marker-end="url(#ah)"/>
+<path class="edge" d="M400,254 H1060" marker-end="url(#ah)"/>
+<path class="edge" d="M400,764 H1060" marker-end="url(#ah)"/>
+<path class="edge" d="M400,1104 H1060" marker-end="url(#ah)"/>
+<path class="edge" d="M400,1274 H1060" marker-end="url(#ah)"/>
+<path class="edge" d="M60,1288 H30 V438 H60" marker-end="url(#ah)"/>
+<text class="elabel" x="242" y="173" text-anchor="start">approved</text>
+<text class="elabel" x="242" y="343" text-anchor="start">worktrees ready</text>
+<text class="elabel" x="242" y="683" text-anchor="start">results in plan.md</text>
+<text class="elabel" x="242" y="853" text-anchor="start">green</text>
+<text class="elabel" x="242" y="1023" text-anchor="start">PR open</text>
+<text class="elabel" x="242" y="1193" text-anchor="start">merged</text>
+<text class="elabel" x="470" y="416" text-anchor="middle">fire batch</text>
+<text class="elabel" x="470" y="586" text-anchor="middle">native result</text>
+<text class="elabel" x="730" y="76" text-anchor="middle">not approved</text>
+<text class="elabel" x="730" y="246" text-anchor="middle">collision · dirt · no role</text>
+<text class="elabel" x="730" y="756" text-anchor="middle">red</text>
+<text class="elabel" x="730" y="1096" text-anchor="middle">review or CI red</text>
+<text class="elabel" x="730" y="1266" text-anchor="middle">no progress</text>
+<text class="elabel" transform="translate(18,863) rotate(-90)" text-anchor="middle">next wave (fresh briefs)</text>
+<g class="n svc" transform="translate(60,40)">
+<rect width="340" height="88" rx="12"/>
+<text class="t" x="20" y="28">1 · gate</text>
+<text class="s" x="20" y="50">one human approval of the frozen plan</text>
+<text class="s" x="20" y="72">lapses after 72 h or a goal-text change</text>
+</g>
+<g class="n svc" transform="translate(60,210)">
+<rect width="340" height="88" rx="12"/>
+<text class="t" x="20" y="28">2 · isolate</text>
+<text class="s" x="20" y="50">git fetch · collision check · worktree add</text>
+<text class="s" x="20" y="72">clean check inside each new worktree</text>
+</g>
+<g class="n svc" transform="translate(60,380)">
+<rect width="340" height="88" rx="12"/>
+<text class="t" x="20" y="28">3 · dispatch the wave</text>
+<text class="s" x="20" y="50">brief = the lane&#x27;s subgraph</text>
+<text class="s" x="20" y="72">fire every lane before any join</text>
+</g>
+<g class="n svc" transform="translate(60,550)">
+<rect width="340" height="88" rx="12"/>
+<text class="t" x="20" y="28">4 · join + persist</text>
+<text class="s" x="20" y="50">native completion; timeout ≠ dead lane</text>
+<text class="s" x="20" y="72">plan.md attempt · heartbeat · event</text>
+</g>
+<g class="n svc" transform="translate(60,720)">
+<rect width="340" height="88" rx="12"/>
+<text class="t" x="20" y="28">5 · verify</text>
+<text class="s" x="20" y="50">re-run project gates, compare graphs</text>
+<text class="s" x="20" y="72">pre-existing failure? check pristine main</text>
+</g>
+<g class="n svc" transform="translate(60,890)">
+<rect width="340" height="88" rx="12"/>
+<text class="t" x="20" y="28">6 · close out green lanes</text>
+<text class="s" x="20" y="50">commit · push -u · PR (base main)</text>
+<text class="s" x="20" y="72">no waiting for sibling lanes</text>
+</g>
+<g class="n svc" transform="translate(60,1060)">
+<rect width="340" height="88" rx="12"/>
+<text class="t" x="20" y="28">7 · review ∥ CI → merge</text>
+<text class="s" x="20" y="50">reviewer per lane on the open PR</text>
+<text class="s" x="20" y="72">merge when green; rebase if main moved</text>
+</g>
+<g class="n boot" transform="translate(60,1230)">
+<rect width="340" height="88" rx="12"/>
+<text class="t" x="20" y="28">8 · next wave or finish</text>
+<text class="s" x="20" y="50">report.md · plan-check · status DONE</text>
+<text class="s" x="20" y="72">runlog.sh plan · mem_save</text>
+</g>
+<g class="n eng" transform="translate(540,380)">
+<rect width="360" height="258" rx="12"/>
+<text class="t" x="20" y="28">native lane workers (one wave)</text>
+<text class="s" x="20" y="50">lane a · swe · .worktrees/&lt;plan&gt;-a</text>
+<text class="s" x="20" y="86">lane b · designer · .worktrees/&lt;plan&gt;-b</text>
+<text class="s" x="20" y="122">lane c · steward · .worktrees/&lt;plan&gt;-c</text>
+<text class="s" x="20" y="158">disjoint files · never commit or push</text>
+<text class="s" x="20" y="194">optional crumbs: lane-verify per set</text>
+</g>
+<g class="n cons" transform="translate(1060,40)">
+<rect width="340" height="258" rx="12"/>
+<text class="t" x="20" y="28">stop before running</text>
+<text class="s" x="20" y="50">no approval → nothing runs</text>
+<text class="s" x="20" y="100">worktree collision → FAST EXIT lane</text>
+<text class="s" x="20" y="150">unknown dirt in the tree → WAIT</text>
+<text class="s" x="20" y="200">missing role/model → FAST EXIT lane</text>
+</g>
+<g class="n eng" transform="translate(1060,720)">
+<rect width="340" height="428" rx="12"/>
+<text class="t" x="20" y="28">findings → replan</text>
+<text class="s" x="20" y="50">verify red → finding for that lane</text>
+<text class="s" x="20" y="112">secrets in a diff → halt that lane</text>
+<text class="s" x="20" y="174">review or CI red → fix, same branch</text>
+<text class="s" x="20" y="236">scope change → ask the human again</text>
+<text class="s" x="20" y="298">loops back through step 8</text>
+</g>
+<g class="n cons" transform="translate(1060,1230)">
+<rect width="340" height="88" rx="12"/>
+<text class="t" x="20" y="28">WAIT · FAILED</text>
+<text class="s" x="20" y="50">3 iterations without progress → WAIT</text>
+<text class="s" x="20" y="72">hard cap 5 iterations → FAILED</text>
+</g>
+</svg>
     <div class="legend">
-      <span><i style="background:#38bdf8"></i> orchestrator + lane close-out</span>
-      <span><i style="background:#4ade80"></i> lane run (mutation, in its pane)</span>
-      <span><i style="background:#94a3b8"></i> reviewer (read-only subagent)</span>
-      <span>background shade = lanes still in flight</span>
+      <span><i style="background:#38bdf8"></i> coordinator step</span>
+      <span><i style="background:#f2b344"></i> plan finish</span>
+      <span><i style="background:#a78bfa"></i> agents at work / replan</span>
+      <span><i style="background:#4ade80"></i> stop states</span>
+      <span><span class="swatch"></span> control flow</span>
+      <span><span class="swatch dash"></span> result returned</span>
     </div>
   </section>
 
   <section>
-    <h2><span class="dot" style="background:var(--c)"></span>State at the first return — what is live at once</h2>
-    <p class="hint">Snapshot of the same wave the moment lane C's return file appears (dashed edge = the advisory/async path). One orchestrator, three lanes, lane C closing out (PR) with its reviewer spawning on that PR, one mutating subagent parked.</p>
-    <svg class="graph" viewBox="0 0 1440 420" role="img" aria-label="mid-wave state graph">
-      <rect width="1440" height="420" fill="url(#dots)"/>
-
-      <!-- edges first (under nodes) -->
-      <path class="edge" d="M230,124 V170" marker-end="url(#ah)"/>
-      <text class="elabel" x="242" y="151" text-anchor="start">drives</text>
-
-      <path class="edge" d="M400,200 H470 V82 H520" marker-end="url(#ah)"/>
-      <text class="elabel" x="482" y="140" text-anchor="start">watches A</text>
-
-      <path class="edge" d="M400,222 H520" marker-end="url(#ah)"/>
-      <text class="elabel" x="460" y="214" text-anchor="middle">watches B</text>
-
-      <path class="edge" d="M400,246 H445 V342 H520" marker-end="url(#ah)"/>
-      <text class="elabel" x="457" y="296" text-anchor="start">watches C</text>
-
-      <path class="edge" d="M400,178 H420 V20 H1200 V40" marker-end="url(#ah)"/>
-      <text class="elabel" x="810" y="12" text-anchor="middle">spawns C's reviewer after its PR opens</text>
-
-      <!-- nodes -->
-      <g class="n svc" transform="translate(60,40)">
-        <rect width="340" height="84" rx="12"/>
-        <text class="t" x="20" y="28">Orchestrator — waiting</text>
-        <text class="s" x="20" y="50">wave-wait is its only idle state</text>
-        <text class="s" x="20" y="68">never codes; tracks + joins</text>
-      </g>
-      <g class="n eng" transform="translate(60,170)">
-        <rect width="340" height="84" rx="12"/>
-        <text class="t" x="20" y="28">wave-wait.ts</text>
-        <text class="s" x="20" y="50">200ms poll · N return files</text>
-        <text class="s" x="20" y="68">--any → react on first</text>
-      </g>
-
-      <g class="n cons" transform="translate(520,40)">
-        <rect width="360" height="84" rx="12"/>
-        <text class="t" x="20" y="28">Lane A — swe</text>
-        <text class="s" x="20" y="50">pane running opencode run</text>
-        <text class="s" x="20" y="68">cwd .worktrees/&lt;plan&gt;-a</text>
-      </g>
-      <g class="n cons" transform="translate(520,170)">
-        <rect width="360" height="84" rx="12"/>
-        <text class="t" x="20" y="28">Lane B — swe</text>
-        <text class="s" x="20" y="50">pane running opencode run</text>
-        <text class="s" x="20" y="68">cwd .worktrees/&lt;plan&gt;-b</text>
-      </g>
-      <g class="n cons" transform="translate(520,300)">
-        <rect width="360" height="84" rx="12"/>
-        <text class="t" x="20" y="28">Lane C — designer</text>
-        <text class="s" x="20" y="50">return written · rc=0</text>
-        <text class="s" x="20" y="68">close-out: PR opens; reviewer next</text>
-      </g>
-
-      <g class="n test" transform="translate(1060,40)">
-        <rect width="340" height="84" rx="12"/>
-        <text class="t" x="20" y="28">Reviewer C — subagent</text>
-        <text class="s" x="20" y="50">spawns on C's open PR</text>
-        <text class="s" x="20" y="68">findings bind to lane C</text>
-      </g>
-      <g class="n tool" transform="translate(1060,170)">
-        <rect width="340" height="84" rx="12"/>
-        <text class="t" x="20" y="28">steward — parked</text>
-        <text class="s" x="20" y="50">serial: never beside lanes</text>
-        <text class="s" x="20" y="68">hardened gate if dispatched</text>
-      </g>
-    </svg>
-    <div class="legend">
-      <span><i style="background:#38bdf8"></i> orchestrator</span>
-      <span><i style="background:#a78bfa"></i> runtime tool</span>
-      <span><i style="background:#4ade80"></i> lane (mutation)</span>
-      <span><i style="background:#60a5fa"></i> reviewer (read-only)</span>
-      <span><i style="background:#94a3b8"></i> upkeep (serial)</span>
-      <span><span class="swatch"></span> drives / watches / spawns</span>
-    </div>
+    <h2><span class="dot" style="background:var(--a)"></span>Step by step</h2>
+    <ol class="steps">
+      <li><div class="st"><span class="tag">multi-plan only</span> center starts a coordinator</div>
+        <div class="note"><code>create_goal</code>, then <code>start</code>: writes <code>goal.json</code> and <code>events.jsonl</code> and waits for a no-work ACK; <code>send</code> delivers the <code>/orchestrate</code> assignment. Version or model drift, or no ACK, releases the reservation or goes to RECONCILING. <code>runtime/command-center.ts:207-310, 425-468</code></div></li>
+      <li><div class="st">Gate</div>
+        <div class="note">The approval is recorded as <code>gate:</code>, <code>iter:</code> and <code>next_action:</code> in <code>plan.md</code>. Without it nothing executes. <code>work-plans/SKILL.md:224-225</code></div></li>
+      <li><div class="st">Isolate</div>
+        <div class="note"><code>git fetch</code>, collision check, <code>git worktree add</code> from <code>origin/main</code>, then a clean check inside the tree. Collision is a FAST EXIT for that lane; unknown dirt is WAIT. <code>orchestration/SKILL.md:193-217</code></div></li>
+      <li><div class="st">Dispatch the whole wave</div>
+        <div class="note">Every lane fires as one native batch before any join, capped and queued. A missing role or model is a FAST EXIT with no substitution; no native subagent capability at all is WAIT. <code>SKILL.md:47-49, 233-262</code></div></li>
+      <li><div class="st">Optional crumbs inside a lane</div>
+        <div class="note">A lane with <code>## Tasks</code> writes a manifest TSV, snapshots, fires crumb workers, joins, persists their return files, checks, and commits the set. Red rolls back; one retry, then the lane absorbs the work or fails. <code>references/crumb-execution.md:34-73</code></div></li>
+      <li><div class="st">Join and persist</div>
+        <div class="note">Results arrive through native completion. A timeout is not a dead lane: re-await or resume the same attempt; only an unrecoverable lane is WAIT. Each result is checked for identity and evidence, compared with the graph, and written to <code>plan.md</code>, a 3-line <code>lanes/&lt;lane&gt;.md</code> and a <code>plan-event.sh</code> event. <code>SKILL.md:264-282</code></div></li>
+      <li><div class="st">Verify</div>
+        <div class="note">The coordinator re-runs the project's gates itself. A failure that also exists on pristine main is reported, not blamed on the lane. Red becomes a finding and a replan. <code>SKILL.md:311-359</code></div></li>
+      <li><div class="st">Close out, review ∥ CI, merge</div>
+        <div class="note">A green lane commits, pushes and opens its PR right away. Its reviewer and CI run in parallel on that PR; fixes push to the same branch. Merge needs both green; a policy block leaves the PR open and is reported, never polled. <code>SKILL.md:361-401</code>, <code>references/edge-cases.md:13-18</code></div></li>
+      <li><div class="st">Next wave or finish</div>
+        <div class="note">Either the next wave, or close-out: <code>report.md</code>, <code>plan-check.sh</code>, <code>status.md</code> DONE/FAILED, <code>runlog.sh plan</code>, <code>mem_save</code>. Three iterations without progress is WAIT; five is FAILED. <code>SKILL.md:403-457</code></div></li>
+      <li><div class="st"><span class="tag">multi-plan only</span> center verifies and stops</div>
+        <div class="note"><code>verify</code> needs an observed DONE and the canonical <code>report.md</code>; then <code>stop</code> and <code>complete_goal</code>. <code>runtime/coordinator-state.ts:4870-4885</code></div></li>
+    </ol>
   </section>
 
   <div class="grid2">
     <section>
-      <h2><span class="dot" style="background:var(--c)"></span>Wall clock: max, not sum</h2>
-      <table>
-        <tr><th>What</th><th>Serial (old)</th><th>Batch (now)</th></tr>
-        <tr><td>Lane runs</td><td>15 + 20 + 35 = 70m</td><td>35m (max)</td></tr>
-        <tr><td>First PR open</td><td>82m (after review)</td><td>15m (C closes out)</td></tr>
-        <tr><td>First review starts</td><td>82m</td><td>15m (C's PR open)</td></tr>
-        <tr><td>Wave verified</td><td>82m+</td><td>35m (last lane)</td></tr>
-      </table>
+      <h2><span class="dot" style="background:var(--c)"></span>Timing rules</h2>
       <ul class="rulelist">
-        <li><b>Why serial happened:</b> the old text said “one lane at a time” and the only wait primitive watched one file — so the natural reading was start → block → start. <code>references/lane-dispatch.md:13-20</code></li>
-        <li><b>Why batch is safe:</b> completion is a durable file, not pane output — the runner writes <code>&lt;slug&gt;-return.md</code> atomically as its last step. <code>references/cli-reference.md:174-176</code></li>
+        <li><b>Fire first, wait later:</b> the whole wave is dispatched before the first join; serialising lanes is a deviation that must be justified.</li>
+        <li><b>Timeout ≠ dead:</b> a slow lane is re-awaited or resumed, never re-dispatched blindly. <code>SKILL.md:438-441</code></li>
+        <li><b>Center timeouts:</b> <code>send</code> defaults to 1 h and <code>wait</code> to 120 s; a <code>send</code> timeout means unknown. <code>runtime/command-center.ts:354, 432</code></li>
+        <li><b>No sibling waits:</b> each lane reaches PR, review and merge on its own clock.</li>
       </ul>
     </section>
     <section>
-      <h2><span class="dot" style="background:var(--e)"></span>What the orchestrator does while they run</h2>
+      <h2><span class="dot" style="background:var(--d)"></span>What survives a crash</h2>
       <ul class="rulelist">
-        <li><b>Waits once:</b> <code>wave-wait.ts</code> polls all return files — it is the orchestrator's only idle state. <code>orchestration/SKILL.md:271-282</code></li>
-        <li><b>Reacts per lane:</b> a landed file → close-out (PR) starts; its reviewer spawns over the open PR (background, read-only); <code>rc≠0</code> → FAST EXIT/WAIT, never close-out. <code>orchestration/SKILL.md:363-397</code></li>
-        <li><b>Triages server-side:</b> jev reads the full return artifact and lane diff as <code>path</code> items — never into orchestrator context. <code>references/jev-layer.md:22-37</code></li>
-        <li><b>Never codes:</b> main-session guard — while lanes run, the orchestrator touches only <code>status/**</code> + memory. <code>orchestration/SKILL.md:81-93</code></li>
-      </ul>
-    </section>
-  </div>
-
-  <div class="grid2">
-    <section>
-      <h2><span class="dot" style="background:#f472b6"></span>What is NOT parallel</h2>
-      <ul class="rulelist">
-        <li><b>Shared-file lanes:</b> migrations, lockfiles, CHANGELOG, submodule gitlinks — one owner, serialized through one lane. <code>references/edge-cases.md:9-12</code></li>
-        <li><b>steward:</b> the one mutating subagent (control checkout, no worktree) — one at a time, never beside a lane touching the same files. <code>orchestration/SKILL.md:331-349</code></li>
-        <li><b>Dependent waves:</b> an edge gates the next wave; wave-to-wave is the plan's outer loop, not a per-lane loop. <code>orchestration/SKILL.md:76-77</code></li>
-      </ul>
-    </section>
-    <section>
-      <h2><span class="dot" style="background:var(--danger)"></span>Failure while running</h2>
-      <ul class="rulelist">
-        <li><b>Wait timeout ≠ dead lane:</b> fire-and-forget dispatch has no ack — check <code>luvus pane status</code>, re-wait; only a dead pane with no return file is WAIT + re-dispatch. <code>references/lane-dispatch.md:96-105</code></li>
-        <li><b>Lane died mid-run:</b> resume the pane with <code>opencode --session</code> (state lives in the worktree). <code>orchestration/SKILL.md:305-316</code></li>
-        <li><b>Reviewer fail/timeout:</b> not green — PR stays open, merge blocked; retry, or self-review that lane against the checklist. <code>:443-445</code></li>
-        <li><b>Secrets:</b> the only halt-everything — kill that lane immediately. <code>:455-456</code></li>
+        <li><b><code>plan.md</code></b> lane-attempt sections, <code>iter:</code> and <code>next_action:</code> are the recovery truth.</li>
+        <li><b><code>lanes/&lt;lane&gt;.md</code></b> 3-line heartbeat per lane; <b><code>TIMELINE.md</code></b> append-only events under flock.</li>
+        <li><b>Worktrees and branches</b> stay until the plan is DONE or FAILED.</li>
+        <li><b>Multi-plan:</b> the goal registry keeps <code>goal.json</code> and <code>events.jsonl</code>; unknown coordinator state goes to RECONCILING, not a guess.</li>
       </ul>
     </section>
   </div>
 
   <section>
-    <h2><span class="dot" style="background:var(--danger)"></span>Watch items — while the wave is live</h2>
+    <h2><span class="dot" style="background:var(--danger)"></span>Watch items</h2>
     <div class="cards">
-      <div class="card danger">
-        <h3><b>Slow lane vs dead lane look identical</b> <span class="sev warn">observability</span></h3>
-        <p>No ack on <code>luvus pane run</code>; the return file is the only signal. Timeout handling depends on the orchestrator remembering to check pane status. <code>references/cli-reference.md:43</code>, <code>:184-187</code></p>
-      </div>
-      <div class="card danger">
-        <h3><b>Provider rate limits cap real concurrency</b> <span class="sev warn">external</span></h3>
-        <p>Three <code>opencode run</code> sessions share one provider quota; the batch fires them, but upstream may queue them. Bulk saves wall clock only up to the provider's limit. <code>orchestration/SKILL.md:271-282</code></p>
-      </div>
-      <div class="card">
-        <h3><b>Panes persist by design — grid reflows only on close</b> <span class="sev soft">UI</span></h3>
-        <p>A finished lane keeps its pane and scrollback until plan DONE/FAILED; the visible grid is not a task board. <code>orchestration/SKILL.md:312-316</code></p>
-      </div>
-      <div class="card">
-        <h3><b>PR-first order not yet proven live</b> <span class="sev soft">verify</span></h3>
-        <p>Batch dispatch + <code>wave-wait.ts</code> are proven live (3-lane smoke 2026-09-29: 19.9 s vs ~45 s serial, all <code>rc=0</code>). The PR-first close-out (reviewer over the open PR, merge on CI + review) is text/jev-verified only. <code>orchestration/SKILL.md:368-397</code>, <code>scripts/wave-wait.ts</code></p>
-      </div>
+      <div class="card danger"><h3><b>Multi-plan waves cannot start today</b> <span class="sev warn">broken</span></h3>
+        <p>The command center's version pins (omp 18.17.0, opencode 2.2.5) do not match the installed omp 19.2.0 and opencode 2.4.1, so <code>start</code> fails with <code>version_drift</code>. Single-plan waves are unaffected. <code>runtime/launch-profiles.ts:54, 68</code></p></div>
+      <div class="card danger"><h3><b>Crumb return files split the recovery truth</b> <span class="sev warn">inconsistency</span></h3>
+        <p>Crumb results are files next to the worktrees, while lane results live in <code>plan.md</code>. <code>references/crumb-execution.md:37-51</code></p></div>
+      <div class="card"><h3><b>No defined source for rc and timing of native lanes</b> <span class="sev soft">soft</span></h3>
+        <p>The run log's <code>rc</code> and <code>start_ms</code> came from the pane runner; for native subagents the skill only says "rc≠0 equivalent". <code>SKILL.md:442</code></p></div>
     </div>
   </section>
 
   <footer>
-    Static snapshot — 2026-10-02 (includes the PR-first close-out change) · sources: <code>config/skills/orchestration/**</code> (SKILL.md §4.2, references/lane-dispatch.md, references/cli-reference.md, references/jev-layer.md, references/edge-cases.md, scripts/wave-wait.ts).
-    Durations are illustrative; the parallel-window claim (max, not sum) follows from batch dispatch + a single multi-file join.
+    Static snapshot — 2026-11-25, rebuilt after native lanes replaced pane-based lanes (commit <code>1004638</code>).
+    Sources: <code>config/skills/orchestration/SKILL.md</code>, <code>references/{native-dispatch,lane-dispatch,crumb-execution,edge-cases}.md</code>,
+    <code>config/skills/goal/runtime/command-center.ts</code>, <code>config/skills/work-plans/SKILL.md</code>.
   </footer>
 </div>
 </body>

@@ -1,14 +1,9 @@
 <!DOCTYPE html>
-<!--
-  Architecture map of the dotfiles orchestration pipeline (goal → orchestration → work-plans).
-  Hand-authored from skill sources 2026-10-02 (includes the uncommitted PR-first close-out change).
-  Verify with architecture-viz scripts: check-svg-overlaps.py + render-check.sh.
--->
 <html lang="en">
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>orchestration — Architecture Map</title>
+<title>Orchestration — Architecture Map</title>
 <style>
   :root{
     --bg:#0a0e14; --panel:#101826; --panel2:#0c121c; --line:#1e2a3a;
@@ -79,344 +74,244 @@
   .sev.warn{background:rgba(248,113,113,.10);border:1px solid rgba(248,113,113,.4);color:var(--danger)}
   .sev.soft{background:rgba(148,163,184,.10);border:1px solid rgba(148,163,184,.35);color:#b8c4d4}
   footer{color:var(--faint);font-size:12.5px;border-top:1px solid var(--line);margin-top:26px;padding-top:18px}
+
+  .nav{display:flex;flex-wrap:wrap;gap:8px;margin:-18px 0 26px;font-size:13px}
+  .nav a{color:var(--c);text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:5px 10px;background:var(--panel)}
+  .nav a[aria-current]{color:var(--text);border-color:var(--c)}
 </style>
 </head>
 <body>
 <div class="wrap">
-
   <header>
     <div class="kicker">Architecture Map</div>
-    <h1>orchestration — agent-lane execution plane</h1>
-    <p class="sub">A frozen plan (from <code>goal</code>) runs through one human gate, then isolated luvus lanes verify, close out (PR), review ∥ CI, and merge themselves. Static, hand-authored snapshot — no runtime introspection; every claim carries a source line.</p>
-    <div class="chips">
-      <span class="chip"><b>14</b> nodes · <b>15</b> edges</span>
-      <span class="chip">wave lanes run <b>in parallel</b> (batch dispatch, 2026-09-29)</span>
-      <span class="chip">jev advisory at <b>4</b> points</span>
-      <span class="chip">validate-skills <b>rc 0</b> · live wave smoke <b>19.9s</b></span>
-      <span class="chip">snapshot <b>2026-10-02</b></span>
-    </div>
+    <h1>Orchestration</h1>
+    <p class="sub">How <code>/goal</code> and <code>/orchestrate</code> turn a frozen plan into merged PRs: an optional command center, one coordinator per plan, native subagent lanes in their own worktrees.</p>
+    <div class="chips"><span class="chip"><b>14</b> nodes</span><span class="chip">lanes = <b>native subagents</b></span><span class="chip">hosts: <b>omp · opencode</b></span><span class="chip">selftests <b>16/16</b></span><span class="chip">runtime tests <b>24/27</b></span><span class="chip">H2H: <b>version drift</b></span></div>
   </header>
-
+<nav class="nav" aria-label="Orchestration maps">
+  <a href="architecture-orchestration.html" aria-current="page">Architecture</a>
+  <a href="orchestration-wave-running.html">A wave in flight</a>
+  <a href="architecture-orchestration-logging.html">Run logging</a>
+</nav>
   <section>
     <h2><span class="dot"></span>Runtime dependency graph</h2>
-    <p class="hint">Runtime only — tooling, tests, and the verification loop are panels below. Arrows point caller → callee / dependency; the human gate is the only place execution waits for a person.</p>
-    <svg class="graph" viewBox="0 0 1440 920" role="img" aria-label="orchestration pipeline dependency graph">
-      <defs>
-        <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
-          <circle cx="1.3" cy="1.3" r="1.3" fill="#182234"/>
-        </pattern>
-        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" fill="#7c8ea6"/>
-        </marker>
-      </defs>
-      <rect width="1440" height="920" fill="url(#dots)"/>
-
-      <!-- edges first (under nodes) -->
-      <path class="edge" d="M230,124 V170" marker-end="url(#ah)"/>
-      <text class="elabel" x="242" y="151" text-anchor="start">loads</text>
-
-      <path class="edge" d="M230,254 V300" marker-end="url(#ah)"/>
-      <text class="elabel" x="242" y="281" text-anchor="start">opens plan</text>
-
-      <path class="edge" d="M400,70 H520" marker-end="url(#ah)"/>
-      <text class="elabel" x="460" y="62" text-anchor="middle">frozen plan</text>
-
-      <path class="edge" d="M400,200 H470 V96 H520" marker-end="url(#ah)"/>
-      <text class="elabel" x="482" y="152" text-anchor="start">hands off</text>
-
-      <path class="edge" d="M650,124 V170" marker-end="url(#ah)"/>
-      <text class="elabel" x="662" y="151" text-anchor="start">approved</text>
-
-      <path class="edge" d="M650,254 V300" marker-end="url(#ah)"/>
-      <text class="elabel" x="662" y="281" text-anchor="start">worktrees ready</text>
-
-      <path class="edge" d="M880,320 H970 V150 H1060" marker-end="url(#ah)"/>
-      <text class="elabel" x="1015" y="142" text-anchor="middle">dispatch</text>
-
-      <path class="edge dash" d="M880,400 H1030 V570 H1060" marker-end="url(#ah)"/>
-      <text class="elabel" x="960" y="390" text-anchor="middle">triage</text>
-
-      <path class="edge" d="M650,432 V470" marker-end="url(#ah)"/>
-      <text class="elabel" x="662" y="455" text-anchor="start">returns</text>
-
-      <path class="edge" d="M880,560 H1000 V460 H1060" marker-end="url(#ah)"/>
-      <text class="elabel" x="940" y="552" text-anchor="middle">reviews</text>
-
-      <path class="edge" d="M650,580 V620" marker-end="url(#ah)"/>
-      <text class="elabel" x="662" y="604" text-anchor="start">green</text>
-
-      <path class="edge" d="M650,730 V770" marker-end="url(#ah)"/>
-      <text class="elabel" x="662" y="754" text-anchor="start">done</text>
-
-      <path class="edge" d="M880,650 H990 V720 H1060" marker-end="url(#ah)"/>
-      <text class="elabel" x="1025" y="712" text-anchor="middle">merge</text>
-
-      <path class="edge" d="M880,410 H910 V740 H1060" marker-end="url(#ah)"/>
-      <text class="elabel" x="922" y="620" text-anchor="start">drives tools</text>
-
-      <path class="edge" d="M520,800 H430 V360 H400" marker-end="url(#ah)"/>
-      <text class="elabel" x="442" y="600" text-anchor="start">finalize tracking</text>
-
-      <!-- nodes -->
-      <g class="n boot" transform="translate(60,40)">
-        <rect width="340" height="84" rx="12"/>
-        <text class="t" x="20" y="28">/goal · /orchestrate</text>
-        <text class="s" x="20" y="50">entry commands → load the skill</text>
-        <text class="s" x="20" y="68">$ARGUMENTS; frozen-plan shortcut</text>
-      </g>
-      <g class="n svc" transform="translate(60,170)">
-        <rect width="340" height="84" rx="12"/>
-        <text class="t" x="20" y="28">goal skill — Phases 0–3</text>
-        <text class="s" x="20" y="50">intake → design → protocol → track</text>
-        <text class="s" x="20" y="68">freezes acceptance; hands off</text>
-      </g>
-      <g class="n cfg" transform="translate(60,300)">
-        <rect width="340" height="84" rx="12"/>
-        <text class="t" x="20" y="28">work-plans — tracking plane</text>
-        <text class="s" x="20" y="50">status/&lt;plan&gt;/: plan · lanes · report</text>
-        <text class="s" x="20" y="68">single writer; plan-check.sh + jev</text>
-      </g>
-
-      <g class="n svc" transform="translate(520,40)">
-        <rect width="360" height="84" rx="12"/>
-        <text class="t" x="20" y="28">Execution gate — human, once</text>
-        <text class="s" x="20" y="50">approves waves · lanes · models</text>
-        <text class="s" x="20" y="68">no approval = no execution</text>
-      </g>
-      <g class="n svc" transform="translate(520,170)">
-        <rect width="360" height="84" rx="12"/>
-        <text class="t" x="20" y="28">Isolate — worktrees first</text>
-        <text class="s" x="20" y="50">worktree add from origin/main</text>
-        <text class="s" x="20" y="68">all before setup; setups concurrent</text>
-      </g>
-      <g class="n svc" transform="translate(520,300)">
-        <rect width="360" height="132" rx="12"/>
-        <text class="t" x="20" y="28">Dispatch — batch, not a loop</text>
-        <text class="s" x="20" y="50">brief = delegated subgraph (WHY/Nodes…)</text>
-        <text class="s" x="20" y="72">master+grid layout, one pane per lane</text>
-        <text class="s" x="20" y="94">fire EVERY lane (pane run, non-blocking)</text>
-        <text class="s" x="20" y="116">then join: wave-wait.ts [--any]</text>
-      </g>
-      <g class="n svc" transform="translate(520,470)">
-        <rect width="360" height="110" rx="12"/>
-        <text class="t" x="20" y="28">Verify → close-out (PR)</text>
-        <text class="s" x="20" y="50">frozen acceptance · gate evidence</text>
-        <text class="s" x="20" y="72">graph compare vs delegated subgraph</text>
-        <text class="s" x="20" y="94">green → commit · push · open PR</text>
-      </g>
-      <g class="n svc" transform="translate(520,620)">
-        <rect width="360" height="110" rx="12"/>
-        <text class="t" x="20" y="28">Review ∥ CI → merge → loop</text>
-        <text class="s" x="20" y="50">reviewer per lane on the OPEN PR</text>
-        <text class="s" x="20" y="72">merge on CI green + reviewer green</text>
-        <text class="s" x="20" y="94">loop guard: 3/wave · cap 5/plan</text>
-      </g>
-      <g class="n svc" transform="translate(520,770)">
-        <rect width="360" height="84" rx="12"/>
-        <text class="t" x="20" y="28">Plan close-out — DONE | FAILED</text>
-        <text class="s" x="20" y="50">close panes → remove worktrees</text>
-        <text class="s" x="20" y="68">report.md · status.md · TIMELINE · memory</text>
-      </g>
-
-      <g class="n cons" transform="translate(1060,40)">
-        <rect width="340" height="132" rx="12"/>
-        <text class="t" x="20" y="28">Lanes — swe | designer</text>
-        <text class="s" x="20" y="50">one pane · one worktree · one owner</text>
-        <text class="s" x="20" y="72">foreground in luvus; pane persists</text>
-        <text class="s" x="20" y="94">.worktrees/&lt;plan&gt;-&lt;lane&gt;</text>
-        <text class="s" x="20" y="116">inline subagents allowed, scopes disjoint</text>
-      </g>
-      <g class="n cons" transform="translate(1060,240)">
-        <rect width="340" height="110" rx="12"/>
-        <text class="t" x="20" y="28">steward — mutating subagent</text>
-        <text class="s" x="20" y="50">non-behavior upkeep, control checkout</text>
-        <text class="s" x="20" y="72">serialized · hardened gate · no commit</text>
-        <text class="s" x="20" y="94">behavior change → re-dispatch to lane</text>
-      </g>
-      <g class="n cons" transform="translate(1060,390)">
-        <rect width="340" height="110" rx="12"/>
-        <text class="t" x="20" y="28">Read-only subagents</text>
-        <text class="s" x="20" y="50">architect foreground · researcher fans</text>
-        <text class="s" x="20" y="72">reviewer per lane over the open PR</text>
-        <text class="s" x="20" y="94">models pinned in the agent md</text>
-      </g>
-      <g class="n tool" transform="translate(1060,540)">
-        <rect width="340" height="110" rx="12"/>
-        <text class="t" x="20" y="28">jev — advisory judgments</text>
-        <text class="s" x="20" y="50">4 points: gate · dispatch · review · PR</text>
-        <text class="s" x="20" y="72">path items read server-side (no ctx cost)</text>
-        <text class="s" x="20" y="94">never a gate, never a completion signal</text>
-      </g>
-      <g class="n eng" transform="translate(1060,690)">
-        <rect width="340" height="154" rx="12"/>
-        <text class="t" x="20" y="28">Runtime</text>
-        <text class="s" x="20" y="50">luvus CLI + UHP layout.apply</text>
-        <text class="s" x="20" y="72">pane split/run/close · tabs · workspace</text>
-        <text class="s" x="20" y="94">opencode run --auto --model --agent</text>
-        <text class="s" x="20" y="116">scripts: lane-layout · lane-wait · wave-wait</text>
-        <text class="s" x="20" y="138">git/CI: branch → PR → merge</text>
-      </g>
-    </svg>
+    <p class="hint">Runtime only; tests and tooling are in the sections below. Arrows point from caller to callee. Results flow back to the coordinator through native completion, not drawn.</p>
+    <svg class="graph" viewBox="0 0 1440 1200" role="img" aria-label="Orchestration architecture: goal command center, coordinator, native lanes">
+<defs><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1.3" cy="1.3" r="1.3" fill="#182234"/></pattern><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7c8ea6"/></marker></defs>
+<rect width="1440" height="1200" fill="url(#dots)"/>
+<path class="edge" d="M230,128 V210" marker-end="url(#ah)"/>
+<path class="edge" d="M230,320 V380" marker-end="url(#ah)"/>
+<path class="edge" d="M230,490 V550" marker-end="url(#ah)"/>
+<path class="edge" d="M230,660 V720" marker-end="url(#ah)"/>
+<path class="edge" d="M400,640 H460 V930 H400" marker-end="url(#ah)"/>
+<path class="edge" d="M400,265 H540" marker-end="url(#ah)"/>
+<path class="edge" d="M400,970 H540" marker-end="url(#ah)"/>
+<path class="edge" d="M720,128 V210" marker-end="url(#ah)"/>
+<path class="edge" d="M900,254 H1060" marker-end="url(#ah)"/>
+<path class="edge" d="M900,435 H1060" marker-end="url(#ah)"/>
+<path class="edge" d="M900,594 H1060" marker-end="url(#ah)"/>
+<path class="edge" d="M900,764 H1060" marker-end="url(#ah)"/>
+<path class="edge" d="M900,934 H1060" marker-end="url(#ah)"/>
+<path class="edge" d="M720,1000 V1060" marker-end="url(#ah)"/>
+<path class="edge dash" d="M60,600 H30 V1115 H540" marker-end="url(#ah)"/>
+<text class="elabel" x="242" y="173" text-anchor="start">loads</text>
+<text class="elabel" x="242" y="354" text-anchor="start">N plans: h2h_control</text>
+<text class="elabel" x="242" y="524" text-anchor="start">handleControl</text>
+<text class="elabel" x="242" y="694" text-anchor="start">reserve · ack · verify</text>
+<text class="elabel" transform="translate(446,785) rotate(-90)" text-anchor="middle">launch · send · stop</text>
+<text class="elabel" x="470" y="257" text-anchor="middle">1 plan: inline</text>
+<text class="elabel" x="470" y="962" text-anchor="middle">runs skill</text>
+<text class="elabel" x="732" y="173" text-anchor="start">loads</text>
+<text class="elabel" x="980" y="246" text-anchor="middle">git worktree add</text>
+<text class="elabel" x="980" y="427" text-anchor="middle">batch dispatch · join</text>
+<text class="elabel" x="980" y="586" text-anchor="middle">snapshot · check</text>
+<text class="elabel" x="980" y="756" text-anchor="middle">review dispatch</text>
+<text class="elabel" x="980" y="926" text-anchor="middle">push · PR · merge</text>
+<text class="elabel" x="732" y="1034" text-anchor="start">persist · heartbeat · events</text>
+<text class="elabel" transform="translate(18,857) rotate(-90)" text-anchor="middle">observes plan files every 5 s</text>
+<g class="n boot" transform="translate(60,40)">
+<rect width="340" height="88" rx="12"/>
+<text class="t" x="20" y="28">/goal</text>
+<text class="s" x="20" y="50">intake → design → one or more plans</text>
+<text class="s" x="20" y="72">commands/goal.md · omp: /skill:goal hook</text>
+</g>
+<g class="n svc" transform="translate(60,210)">
+<rect width="340" height="110" rx="12"/>
+<text class="t" x="20" y="28">goal skill (command center)</text>
+<text class="s" x="20" y="50">outcomes, plans, approval, verify</text>
+<text class="s" x="20" y="72">1 plan → inline · N plans → H2H</text>
+<text class="s" x="20" y="94">goal/SKILL.md:20-41, 95-106</text>
+</g>
+<g class="n tool" transform="translate(60,380)">
+<rect width="340" height="110" rx="12"/>
+<text class="t" x="20" y="28">h2h_control tool</text>
+<text class="s" x="20" y="50">opencode plugin + omp extension</text>
+<text class="s" x="20" y="72">lazy-imports runtime/command-center.ts</text>
+<text class="s" x="20" y="94">plugins/goal-coordinators.ts:31-56</text>
+</g>
+<g class="n svc" transform="translate(60,550)">
+<rect width="340" height="110" rx="12"/>
+<text class="t" x="20" y="28">command-center runtime</text>
+<text class="s" x="20" y="50">13 actions: start · send · wait · verify</text>
+<text class="s" x="20" y="72">one coordinator harness per plan</text>
+<text class="s" x="20" y="94">goal/runtime/command-center.ts:17-21</text>
+</g>
+<g class="n cfg" transform="translate(60,720)">
+<rect width="340" height="110" rx="12"/>
+<text class="t" x="20" y="28">goal registry</text>
+<text class="s" x="20" y="50">.goals/&lt;repo&gt;/&lt;goal&gt;/goal.json</text>
+<text class="s" x="20" y="72">events.jsonl · ownership.json + .lock</text>
+<text class="s" x="20" y="94">runtime/coordinator-state.ts:5-14</text>
+</g>
+<g class="n eng" transform="translate(60,890)">
+<rect width="340" height="110" rx="12"/>
+<text class="t" x="20" y="28">coordinator harness (ACP)</text>
+<text class="s" x="20" y="50">systemd-run --user · &lt;cli&gt; acp</text>
+<text class="s" x="20" y="72">pins: omp 18.17.0 · opencode 2.2.5</text>
+<text class="s" x="20" y="94">runtime/systemd-lifecycle.ts:189-211</text>
+</g>
+<g class="n boot" transform="translate(540,40)">
+<rect width="360" height="88" rx="12"/>
+<text class="t" x="20" y="28">/orchestrate</text>
+<text class="s" x="20" y="50">one frozen plan, inline, no extra harness</text>
+<text class="s" x="20" y="72">opencode commands/orchestrate.md:5-7</text>
+</g>
+<g class="n svc" transform="translate(540,210)">
+<rect width="360" height="790" rx="12"/>
+<text class="t" x="20" y="28">orchestration skill (coordinator)</text>
+<text class="s" x="20" y="50">gate: one human approval, lapses after 72 h</text>
+<text class="s" x="20" y="122">isolate: one worktree per lane from origin/main</text>
+<text class="s" x="20" y="194">dispatch: whole wave as one native batch</text>
+<text class="s" x="20" y="266">join: native completion, no file sentinel</text>
+<text class="s" x="20" y="338">persist: lane attempt in plan.md + heartbeat</text>
+<text class="s" x="20" y="410">verify: re-run gates, compare to the graph</text>
+<text class="s" x="20" y="482">close out: commit · push · PR per green lane</text>
+<text class="s" x="20" y="554">review ∥ CI on the open PR, fixes same branch</text>
+<text class="s" x="20" y="626">merge when CI + review green; rebase if moved</text>
+<text class="s" x="20" y="698">loop: ≤3 idle iterations → WAIT, cap 5 → FAILED</text>
+<text class="s" x="20" y="770">orchestration/SKILL.md:162-457</text>
+</g>
+<g class="n cfg" transform="translate(540,1060)">
+<rect width="360" height="110" rx="12"/>
+<text class="t" x="20" y="28">work-plans tracking</text>
+<text class="s" x="20" y="50">$PLAN_ROOT/&lt;plan&gt;/plan.md · status.md</text>
+<text class="s" x="20" y="72">lanes/&lt;lane&gt;.md · report.md · TIMELINE.md</text>
+<text class="s" x="20" y="94">work-plans/SKILL.md:18-40, plan-event.sh</text>
+</g>
+<g class="n cfg" transform="translate(1060,210)">
+<rect width="340" height="88" rx="12"/>
+<text class="t" x="20" y="28">lane worktrees</text>
+<text class="s" x="20" y="50">.worktrees/&lt;plan&gt;[-&lt;lane&gt;]</text>
+<text class="s" x="20" y="72">references/lane-dispatch.md:3-5, 42-45</text>
+</g>
+<g class="n eng" transform="translate(1060,380)">
+<rect width="340" height="110" rx="12"/>
+<text class="t" x="20" y="28">native lane workers</text>
+<text class="s" x="20" y="50">swe · designer · steward (+ crumbs)</text>
+<text class="s" x="20" y="72">own worktree, disjoint files, no commit</text>
+<text class="s" x="20" y="94">orchestration/SKILL.md:101-115</text>
+</g>
+<g class="n tool" transform="translate(1060,550)">
+<rect width="340" height="88" rx="12"/>
+<text class="t" x="20" y="28">lane-verify.sh</text>
+<text class="s" x="20" y="50">snapshot · check · rollback per crumb set</text>
+<text class="s" x="20" y="72">&lt;prefix&gt;-tasks.tsv · scripts/lane-verify.sh</text>
+</g>
+<g class="n cons" transform="translate(1060,720)">
+<rect width="340" height="88" rx="12"/>
+<text class="t" x="20" y="28">reviewer (read-only)</text>
+<text class="s" x="20" y="50">one per lane, async over the open PR</text>
+<text class="s" x="20" y="72">+ architect · researcher · SKILL.md:361</text>
+</g>
+<g class="n cons" transform="translate(1060,890)">
+<rect width="340" height="88" rx="12"/>
+<text class="t" x="20" y="28">GitHub PR · CI · merge</text>
+<text class="s" x="20" y="50">merge only when CI + review are green</text>
+<text class="s" x="20" y="72">orchestration/SKILL.md:388-401</text>
+</g>
+</svg>
     <div class="legend">
-      <span><i style="background:#f2b344"></i> entry</span>
-      <span><i style="background:#38bdf8"></i> pipeline skills</span>
-      <span><i style="background:#2dd4bf"></i> tracking plane</span>
-      <span><i style="background:#4ade80"></i> workers</span>
-      <span><i style="background:#a78bfa"></i> runtime</span>
-      <span><i style="background:#94a3b8"></i> advisory tooling</span>
-      <span><span class="swatch"></span> drives / owns / invokes</span>
-      <span><span class="swatch dash"></span> advisory</span>
+      <span><i style="background:#f2b344"></i> entry command</span>
+      <span><i style="background:#38bdf8"></i> skill / coordinator</span>
+      <span><i style="background:#a78bfa"></i> process that runs agents</span>
+      <span><i style="background:#2dd4bf"></i> state on disk</span>
+      <span><i style="background:#4ade80"></i> review and GitHub</span>
+      <span><i style="background:#94a3b8"></i> tool / script</span>
+      <span><span class="swatch"></span> calls / creates / owns</span>
+      <span><span class="swatch dash"></span> reads only</span>
     </div>
   </section>
 
   <section>
-    <h2><span class="dot" style="background:var(--a)"></span>Run sequence — from /goal to a closed plan</h2>
+    <h2><span class="dot" style="background:var(--a)"></span>Two ways in</h2>
     <ol class="steps">
       <li>
-        <div class="st"><span class="tag">entry</span> <code>/goal &lt;text&gt;</code> — the only un-gated human step</div>
-        <div class="note">Loads the goal skill with the request as <code>$ARGUMENTS</code>; intake is the one place the pipeline waits on a plain reply. <code>commands/goal.md:5</code>, <code>goal/SKILL.md:73-86</code></div>
+        <div class="st"><span class="tag">one plan</span> <code>/goal</code> or <code>/orchestrate</code></div>
+        <div class="note">The current session is the coordinator. It loads the orchestration skill and runs the plan inline; no second harness starts. <code>goal/SKILL.md:26-27, 95-97</code></div>
       </li>
       <li>
-        <div class="st">Route: simple = 1 lane, complex = 1..N</div>
-        <div class="note">Classified on contract surface (schema/API/design authority/shared files), never file count; “when unsure, it is complex”. <code>goal/SKILL.md:88-114</code>, <code>orchestration/SKILL.md:130-155</code></div>
+        <div class="st"><span class="tag">several plans</span> <code>/goal</code> → command center</div>
+        <div class="note">The session becomes the command center. Through <code>h2h_control</code> it reserves each plan in the goal registry, starts one coordinator harness per plan over ACP, waits for a no-work ACK, then <code>send</code>s the <code>/orchestrate</code> assignment. <code>runtime/command-center.ts:195-299, 425-468</code></div>
       </li>
       <li>
-        <div class="st">Design + protocol: wave graph into <code>plan.md</code></div>
-        <div class="note">design-thinking graphs; waves ordered by dependency, one owner per node, file ownership per lane so parallel tracks never collide. <code>goal/SKILL.md:116-149</code></div>
+        <div class="st">Coordinators run the loop</div>
+        <div class="note">Each coordinator runs the same orchestration loop as the inline case. It never writes command-center state. <code>orchestration/SKILL.md:23-25</code></div>
       </li>
       <li>
-        <div class="st">Open the plan — <code>status/&lt;plan&gt;/</code></div>
-        <div class="note">Template → <code>plan.md</code>; <code>status.md</code> = PLAN; acceptance frozen BEFORE any lane runs. <code>goal/SKILL.md:151-178</code>, <code>work-plans/SKILL.md:37-66</code></div>
-      </li>
-      <li>
-        <div class="st">Pre-gate validation (advisory)</div>
-        <div class="note"><code>plan-check.sh</code> (strict) + jev open triage (advisory) — a red plan is fixed before the gate, never after. <code>goal/SKILL.md:191-195</code>, <code>work-plans/SKILL.md:169-177</code></div>
-      </li>
-      <li>
-        <div class="st"><span class="tag">human</span> Execution gate — last human gate</div>
-        <div class="note">Approves waves, lanes, resolved models, worktrees/branches, and the whole lifecycle (branch → commit → push → PR → review ∥ CI → auto-merge on green CI + green review). No approval = no execution; lapse 72h. Simple route → fast path (ack = go). <code>orchestration/SKILL.md:155-173</code></div>
-      </li>
-      <li>
-        <div class="st">Isolate — every worktree before any setup</div>
-        <div class="note"><code>git worktree add</code> from <code>origin/main</code> per lane; setups then run concurrently (independent paths); per-worktree clean check inside. Collision → FAST EXIT, never unisolated. <code>orchestration/SKILL.md:181-204</code></div>
-      </li>
-      <li>
-        <div class="st">Layout — master column + lane grid, once per wave</div>
-        <div class="note"><code>lane-layout.ts</code>: orchestrator stays left at full height, lanes tile ~2:1; more than 6 lanes overflow to extra lane-only tabs, never squeezed. <code>orchestration/SKILL.md:221-225</code></div>
-      </li>
-      <li>
-        <div class="st">Brief + model — self-contained, explicit</div>
-        <div class="note">Brief = delegated subgraph (WHY/Nodes/Edges/Docs/Acceptance/Gate/Forbidden/Boundary); model is read verbatim from the role agent's md and passed with <code>--model</code> — the md pin does NOT apply to a primary <code>opencode run</code> session. <code>orchestration/SKILL.md:227-250</code></div>
-      </li>
-      <li>
-        <div class="st"><span class="tag">2026-09-29</span> Dispatch is a BATCH, not a loop</div>
-        <div class="note">Fire EVERY lane of the wave before waiting on anything — <code>luvus pane run</code> is a non-blocking text+Enter submission. Serialize only shared-file lanes and the steward subagent; dispatch-one/wait-one is now an explicit deviation. <code>orchestration/SKILL.md:271-282</code>, <code>references/lane-dispatch.md:14-21</code></div>
-      </li>
-      <li>
-        <div class="st">Join — <code>wave-wait.ts [--any] [--timeout]</code></div>
-        <div class="note">200 ms poll over N return files; <code>--any</code> lets an early lane close out (PR) while siblings still run. A return file's appearance means the runner finished; <code>rc=0</code> is real completion. Timeout ≠ dead lane — check <code>luvus pane status</code>, re-wait. <code>orchestration/scripts/wave-wait.ts:5-21</code></div>
-      </li>
-      <li>
-        <div class="st">Verify → close-out (PR) — per lane</div>
-        <div class="note">End of wave: gates + frozen acceptance + graph compare (extra/missing node = deviation); jev diff pre-filter before close-out. Green + met → commit, push, open PR (body = result + gate tails + deviations) — <b>no reviewer before the PR exists</b>; each lane closes out as it turns green, no sibling wait. <code>orchestration/SKILL.md:318-366</code>, <code>:383-397</code></div>
-      </li>
-      <li>
-        <div class="st">Review ∥ CI → merge → loop guard</div>
-        <div class="note">Reviewer per lane over the open PR, async, stable lane↔reviewer map, concurrent with CI; merge only when CI is green AND the reviewer pass is green (findings route back to the lane: fix → push → CI re-runs). Loop guard: 3 iterations/wave without progress → park; hard cap 5/plan → FAILED. Policy-blocked → park + report, never poll. <code>orchestration/SKILL.md:368-397</code>, <code>:449-453</code></div>
-      </li>
-      <li>
-        <div class="st"><span class="tag">close</span> Plan close-out — DONE | FAILED</div>
-        <div class="note">Close every lane pane → remove merged worktrees/branches → <code>plan-check.sh</code> + jev closure judgment → <code>report.md</code>/<code>status.md</code>/TIMELINE → <code>icm_memory_store</code>. The plan is not DONE until its panes are closed. <code>orchestration/SKILL.md:399-415</code></div>
+        <div class="st">The center watches, verifies, stops</div>
+        <div class="note">The progress observer reads the plan files every 5 s and never writes. <code>verify</code> needs an observed DONE and the canonical <code>report.md</code>; then <code>stop</code> and <code>complete_goal</code>. <code>runtime/progress.ts:4-12</code>, <code>coordinator-state.ts:4870-4885</code></div>
       </li>
     </ol>
   </section>
 
   <div class="grid2">
     <section>
-      <h2><span class="dot" style="background:var(--c)"></span>goal — plan authoring (Phases 0–3)</h2>
+      <h2><span class="dot" style="background:var(--c)"></span>Command center (H2H)</h2>
       <ul class="rulelist">
-        <li><b>One plan of record:</b> <code>status/&lt;plan&gt;/plan.md</code>; a <code>writing-plans</code> artifact is input folded into it, never a second plan. <code>goal/SKILL.md:129-136</code></li>
-        <li><b>Acceptance frozen</b> before any lane executes — one verifiable criterion per work item, each with its verify command. <code>goal/SKILL.md:174-178</code></li>
-        <li><b>Lanes only when parallel:</b> the simple route deletes the lanes section rather than inventing a lane to fill the shape. <code>goal/SKILL.md:169-170</code></li>
-        <li><b>Handoff:</b> after Phase 3 the plan is frozen; execution is owned by <code>orchestration</code> from the gate onward. <code>goal/SKILL.md:197-205</code></li>
+        <li><b>Hosts:</b> omp and opencode only, in any center/coordinator pairing; anything else is rejected. <code>runtime/command-center.ts:25, 87</code></li>
+        <li><b>Process isolation:</b> each coordinator runs under <code>systemd-run --user --pipe --wait --collect</code> with <code>KillMode=control-group</code>, role env <code>WORK_PLANS_H2H_ROLE=coordinator</code>. <code>systemd-lifecycle.ts:189-211</code></li>
+        <li><b>Version pins fail closed:</b> a harness version outside the pin stops <code>start</code> with <code>version_drift</code>. <code>launch-profiles.ts:52-54, 66-68</code></li>
+        <li><b>Uncertainty is explicit:</b> a <code>send</code> timeout (default 1 h) means unknown, not stopped; unknown state goes to RECONCILING. Cancel is not shutdown. <code>goal/SKILL.md:172-177</code></li>
+        <li><b>Human permission:</b> <code>launch</code> and <code>stop</code> need explicit approval; pending native permissions surface through <code>permission</code> with a review digest. <code>references/command-center.md:60-62, 164-171</code></li>
       </ul>
     </section>
     <section>
-      <h2><span class="dot" style="background:#f472b6"></span>orchestration — guardrails</h2>
+      <h2><span class="dot" style="background:var(--d)"></span>Coordinator and lanes</h2>
       <ul class="rulelist">
-        <li><b>Main-session guard:</b> the orchestrator edits only <code>status/**</code> + memory; a self-made code edit is reverted and re-dispatched. <code>orchestration/SKILL.md:81-93</code>, <code>:465-473</code></li>
-        <li><b>Hardened gate for steward:</b> serialized, named files only, no commit/push, verify-then-accept (out-of-scope hunk → revert + re-dispatch). <code>orchestration/SKILL.md:331-349</code></li>
-        <li><b>Break points:</b> FAST EXIT (env/binary/worktree collision/model gap) stops one lane; WAIT parks it and continues others; secrets = the only halt-everything. <code>orchestration/SKILL.md:420-457</code></li>
-        <li><b>Evidence rule:</b> a bare “tests pass” is never green — gate output tails are pasted into the lane report. <code>orchestration/SKILL.md:352-358</code></li>
-      </ul>
-    </section>
-  </div>
-
-  <div class="grid2">
-    <section>
-      <h2><span class="dot" style="background:var(--e)"></span>workers — lanes &amp; subagents</h2>
-      <ul class="rulelist">
-        <li><b>Lane:</b> <code>swe</code> (implementation) or <code>designer</code> (design artifacts) in a luvus pane, cwd = its worktree; the pane persists through the loop and closes only at plan DONE/FAILED. <code>orchestration/SKILL.md:94-100</code>, <code>:305-316</code></li>
-        <li><b>Boundary:</b> brief (delegated subgraph IN) → <code>&lt;slug&gt;-return.md</code> (implemented graph OUT, <code>rc=</code> line); extra/missing node = deviation. <code>orchestration/SKILL.md:68-76</code>, <code>:284-316</code></li>
-        <li><b>Read-only:</b> <code>architect</code> foreground, <code>researcher</code> fans out leaves, <code>reviewer</code> one per lane over the open PR; they never mutate. <code>orchestration/SKILL.md:109-116</code></li>
-        <li><b>One mutating subagent only:</b> <code>steward</code> (upkeep) — never a lane, never parallel. <code>orchestration/SKILL.md:101-108</code></li>
-      </ul>
-    </section>
-    <section>
-      <h2><span class="dot" style="background:var(--g)"></span>jev — advisory at four points (+ tracking)</h2>
-      <ul class="rulelist">
-        <li><b>Gate:</b> <code>jev_check</code> on the frozen plan — a no is surfaced, the human still decides. <code>references/jev-layer.md:13-16</code></li>
-        <li><b>Dispatch:</b> <code>jev_ask</code> over proposed lanes — disjoint files, independent outputs, self-contained prompts, <b>batch-dispatched</b> (added 2026-09-29). <code>references/jev-layer.md:17-29</code></li>
-        <li><b>Review pre-filter:</b> <code>jev_triage</code> over each lane's diff as a <code>path</code> item (read server-side, never in context) — scope · acceptance · secrets · offscript; passing does NOT skip the reviewer. <code>references/jev-layer.md:31-37</code></li>
-        <li><b>Tracking:</b> work-plans open/close judgments stay advisory; <code>plan-check.sh</code> stays authoritative. <code>work-plans/SKILL.md:162-185</code></li>
+        <li><b>Lanes are native subagents</b> of the coordinator's own harness, never a second harness. <code>orchestration/SKILL.md:37-55</code></li>
+        <li><b>Isolation:</b> one worktree, branch, worker and disjoint file set per lane; workers never commit or push. <code>SKILL.md:101-115, 241-262</code></li>
+        <li><b>No substitution:</b> a missing role or model is a FAST EXIT for that lane; no native subagent capability at all is WAIT. <code>SKILL.md:47-49, 237-238</code></li>
+        <li><b>Recovery truth is <code>plan.md</code>:</b> each join writes the lane-attempt section, a 3-line <code>lanes/&lt;lane&gt;.md</code> heartbeat and a <code>plan-event.sh</code> event (flock-guarded). <code>references/native-dispatch.md:72-83</code></li>
+        <li><b>Per-lane close-out:</b> a green lane opens its PR without waiting for siblings; review and CI findings go back to that lane only. <code>SKILL.md:361-401</code></li>
       </ul>
     </section>
   </div>
 
   <div class="grid2">
     <section>
-      <h2><span class="dot" style="background:var(--b)"></span>Tooling</h2>
+      <h2><span class="dot" style="background:var(--g)"></span>Tooling</h2>
       <div class="cards">
-        <div class="card">
-          <h3><b>lane-layout.ts</b> <span class="who">bun · once per wave</span></h3>
-          <p>Locates the anchor pane via UHP snapshot, splits panes, parks each shell in its worktree, applies one atomic <code>layout.apply</code> per tab. Exit 0 ok · 1 error · 2 usage.</p>
-        </div>
-        <div class="card">
-          <h3><b>lane-wait.ts</b> <span class="who">bun · one lane</span></h3>
-          <p>File-sentinel watch + Effect timeout, 200 ms poll, default 120 s; prints last 4000 chars. Exit 0 seen · 1 timeout · 2 argv.</p>
-        </div>
-        <div class="card">
-          <h3><b>wave-wait.ts</b> <span class="who">bun · new 2026-09-29</span></h3>
-          <p>Joins N return files; <code>--any</code> returns on the first (early close-out); default 600 s. Exit 0 all/≥1 · 1 timeout with missing listed · 2 argv.</p>
-        </div>
-        <div class="card">
-          <h3><b>plan-check.sh</b> <span class="who">bash · work-plans</span></h3>
-          <p>Artifact lint: 3-line heartbeats/status, state enum, DONE|FAILED needs <code>report.md</code>, TIMELINE row. Exit 0 GREEN · 1 RED · 2 usage.</p>
-        </div>
-        <div class="card">
-          <h3><b>lane runner</b> <span class="who">generated per lane</span></h3>
-          <p><code>opencode run --auto --model … --agent …</code> tee'd live, then <code>rc=</code> + atomic rename onto the return file as the LAST step — the file's appearance means the runner finished.</p>
-        </div>
+        <div class="card"><h3><b>lane-verify.sh</b> <span class="who">coordinator, per crumb set</span></h3>
+          <p>Snapshot, check and rollback against <code>&lt;prefix&gt;-tasks.tsv</code>; appends markers to each crumb's return file. Red rolls back; one retry, then the lane absorbs the work or fails. <code>references/crumb-execution.md:34-73</code></p></div>
+        <div class="card"><h3><b>plan-check.sh · plan-event.sh · plan-root.sh</b> <span class="who">work-plans scripts</span></h3>
+          <p>Resolve <code>$PLAN_ROOT</code>, append timeline events under a lock, and check a finished plan before DONE.</p></div>
+        <div class="card"><h3><b>runlog.sh · run-report.sh</b> <span class="who">see the Run logging map</span></h3>
+          <p>One JSON line per lane, plan and fix; a markdown report for diagnosis.</p></div>
+        <div class="card"><h3><b>Deployment</b> <span class="who">Home Manager</span></h3>
+          <p><code>goalH2HDependencies</code> installs the runtime's pinned deps with <code>bun install --frozen-lockfile</code>; opencode copies the binding plugin, omp copies its extension. <code>home/modules/skills/default.nix</code>, <code>home/modules/opencode/default.nix</code></p></div>
       </div>
     </section>
     <section>
-      <h2><span class="dot" style="background:var(--h)"></span>Verification &amp; seams</h2>
+      <h2><span class="dot" style="background:var(--h)"></span>Tests &amp; seams</h2>
       <div class="cards">
-        <div class="card">
-          <h3><b>green</b> <span class="who">2026-10-02</span></h3>
-          <ul>
-            <li><code>validate-skills.sh</code> rc 0 — 37 skills, 5 pre-existing warnings.</li>
-            <li>Live 3-lane wave smoke (2026-09-29): all <code>rc=0</code>, wall 19.9 s vs ~45 s serial; 3 reviewers green; PRs #15–#17 squash-merged (<code>ebd9e80</code>/<code>fa77ab7</code>/<code>fa9dac7</code>).</li>
-            <li>PR-first review change (2026-10-02): jev consistency 0.81 yes · safety 0.77 yes.</li>
-          </ul>
-        </div>
-        <div class="card">
-          <h3><b>not yet run</b> <span class="who">the open seam</span></h3>
-          <ul>
-            <li>No live wave with the PR-first order (reviewer over the open PR) yet.</li>
-            <li>Traps read before closing a wave: dirty worktree, shared-file collision, rebase-before-PR, files-are-truth. <code>references/edge-cases.md:1-29</code></li>
-          </ul>
-        </div>
+        <div class="card"><h3><b>9/9 passing</b> <span class="who">selftest-lane-verify.sh</span></h3>
+          <ul><li>Snapshot/check/rollback on temp repos.</li></ul></div>
+        <div class="card"><h3><b>7/7 passing</b> <span class="who">selftest-logging.sh</span></h3>
+          <ul><li>runlog.sh and run-report.sh on a temp log.</li></ul></div>
+        <div class="card"><h3><b>24/27 passing</b> <span class="who">goal runtime: command-center, launch-profiles, control-message</span></h3>
+          <ul><li>All 3 failures are the version-drift pin (watch item 1).</li><li>acp-client, coordinator-state, progress, ownership-race and systemd tests were not run for this snapshot.</li></ul></div>
+        <div class="card"><h3><b>4 selftests, not run</b> <span class="who">work-plans</span></h3>
+          <ul><li>plan-check, plan-event, plan-root, migrate-status.</li></ul></div>
       </div>
     </section>
   </div>
@@ -424,32 +319,28 @@
   <section>
     <h2><span class="dot" style="background:var(--danger)"></span>Watch items</h2>
     <div class="cards">
-      <div class="card danger">
-        <h3><b>PR-first order not yet proven live</b> <span class="sev warn">verify</span></h3>
-        <p>Batch dispatch + <code>wave-wait.ts</code> are proven live (3-lane smoke 2026-09-29). The PR-first close-out — reviewer over the open PR, merge on CI + review — is text/jev-verified only until a real wave runs it. <code>orchestration/SKILL.md:368-397</code>, <code>scripts/wave-wait.ts</code></p>
-      </div>
-      <div class="card danger">
-        <h3><b>Fire-and-forget dispatch</b> <span class="sev warn">observability</span></h3>
-        <p><code>luvus pane run</code> has no ack, so a dead lane is indistinguishable from a slow one until the wait times out; the rule “timeout ≠ dead lane” softly degrades the distinction. <code>references/cli-reference.md:43</code>, <code>:184-187</code>, <code>wave-wait.ts:19-21</code></p>
-      </div>
-      <div class="card">
-        <h3><b>Layout has no rollback</b> <span class="sev soft">runtime</span></h3>
-        <p>Each UHP request is a separate process spawn; a mid-way <code>lane-layout</code> failure leaves panes created with the layout unapplied — partial state, recovered by hand. <code>scripts/lane-layout.ts:123-128</code><code>:262</code>, <code>cli-reference.md:87-105</code></p>
-      </div>
-      <div class="card">
-        <h3><b>Routing text duplicated</b> <span class="sev soft">drift</span></h3>
-        <p>The simple/complex classification is byte-duplicated in goal and orchestration with no single source; goal says orchestration “re-uses” it, but nothing enforces equality. <code>goal/SKILL.md:88-114</code> vs <code>orchestration/SKILL.md:128-153</code></p>
-      </div>
-      <div class="card">
-        <h3><b>status/ gitignored — but cited as chronology</b> <span class="sev soft">docs</span></h3>
-        <p>Reports travel via PR bodies because <code>status/</code> is gitignored, while <code>git log -- status/</code> is offered elsewhere as a history source — a third reading of where plan history lives. <code>orchestration/SKILL.md:394-397</code> vs <code>work-plans/SKILL.md:130-135</code></p>
-      </div>
+      <div class="card danger"><h3><b>1 · H2H cannot launch on this machine</b> <span class="sev warn">broken</span></h3>
+        <p>Installed omp 19.2.0 and opencode 2.4.1; the runtime pins omp 18.17.0 and opencode 2.2.5, so <code>start</code> fails closed with <code>version_drift</code>. Single-plan <code>/goal</code> and <code>/orchestrate</code> are unaffected. <code>runtime/launch-profiles.ts:54, 68</code></p></div>
+      <div class="card danger"><h3><b>2 · omp has no steward or researcher agent</b> <span class="sev warn">gap</span></h3>
+        <p>An omp coordinator that needs either role sends that lane to WAIT; opencode has both. <code>config/omp/agents/</code>, <code>orchestration/SKILL.md:225-227</code></p></div>
+      <div class="card danger"><h3><b>3 · Crumb return files live outside plan.md</b> <span class="sev warn">inconsistency</span></h3>
+        <p><code>&lt;prefix&gt;-&lt;crumb&gt;-return.md</code> sits next to the worktrees while lane results live in <code>plan.md</code>, splitting the recovery truth. "Clear stale returns" is left over from the pane era. <code>references/crumb-execution.md:37-51</code></p></div>
+      <div class="card"><h3><b>4 · h2h_binding line is never parsed</b> <span class="sev soft">soft</span></h3>
+        <p>The coordinator is told to write it into <code>report.md</code>, but <code>verify</code> relies on attestation instead. <code>runtime/command-center.ts:450</code></p></div>
+      <div class="card"><h3><b>5 · No omp /orchestrate command</b> <span class="sev soft">soft</span></h3>
+        <p>The omp extension only rewrites <code>/goal</code>; single-plan orchestration on omp goes through the skill directly. <code>config/omp/extensions/goal-coordinators.ts:13-20</code></p></div>
+      <div class="card"><h3><b>6 · Stale paths in the skill text</b> <span class="sev soft">docs</span></h3>
+        <p><code>orchestration/SKILL.md:94</code> points at <code>scripts/plan-root.sh</code>, which lives in work-plans. SKILL.md is 499 lines against its 500-line cap.</p></div>
+      <div class="card"><h3><b>7 · Claude Code is not a host</b> <span class="sev soft">scope</span></h3>
+        <p>The skills are mirrored into <code>~/.claude/skills</code>, but there is no <code>h2h_control</code> tool there, so multi-plan <code>/goal</code> hits WAIT. Inline orchestration with Claude Code's own subagents is unverified.</p></div>
     </div>
   </section>
 
   <footer>
-    Static snapshot — 2026-10-02 (includes the PR-first close-out change) · sources: <code>config/skills/{goal,orchestration,work-plans}/**</code>, <code>config/opencode/{commands,agents}/**</code>, <code>config/skills/orchestration/scripts/**</code>, <code>docs/configuration-changelog.md</code>.
-    Line refs are repo-relative; the PR-first review change is on disk but uncommitted. Re-run the analysis after structural changes.
+    Static snapshot — 2026-11-25, rebuilt after native lanes replaced pane-based lanes (commit <code>1004638</code>, 2026-10-23).
+    Sources: <code>config/skills/orchestration/</code>, <code>config/skills/goal/</code> (incl. <code>runtime/</code>), <code>config/skills/work-plans/</code>,
+    <code>config/opencode/commands/</code>, <code>config/opencode/plugins/goal-coordinators.ts</code>, <code>config/omp/extensions/goal-coordinators.ts</code>.
+    Re-run the analysis after structural changes.
   </footer>
 </div>
 </body>
