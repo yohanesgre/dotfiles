@@ -4,6 +4,19 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-11-26 — steward model: mimo-v2.5 -> mimo-v2.6-flash#low
+
+Delegating a commit task to `steward` failed immediately with
+`Model mimo-v2.5 has been deprecated`. `mimo-v2.6-flash` is the direct
+successor in the same flash tier, and `opencode.jsonc` already declares its
+`none`/`low`/`medium` variants, so only the pin moved.
+
+- `config/opencode/agents/steward.md`: `model:` -> `opencode-go/mimo-v2.6-flash#low`.
+- `config/opencode/AGENTS.md`, `config/opencode/CONFIGURATION.md`: steward
+  pin and routing references updated (`mimo-v2.5` -> `mimo-v2.6-flash`).
+- `vision` stays on `opencode-go/mimo-v2.5` (omni-modal; no verified
+  replacement, and its model pin is separate from steward).
+
 ## 2026-11-26 — Omarchy host applied (first machine), zsh, persistent env
 
 First real `yohanes@omarchy` install (Omarchy 4.5.0-3, host
