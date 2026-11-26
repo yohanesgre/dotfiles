@@ -4,6 +4,38 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-11-26 — Goal H2H pins bumped to omp 19.2.0 / opencode 2.4.1; env-name launch fix
+
+Fixes the `version_drift` watch item from the 2026-11-25 map rebuild:
+multi-plan `/goal` (H2H command center) can launch again.
+
+- `config/skills/goal/runtime/launch-profiles.ts` pins omp 18.17.0 -> 19.2.0
+  and opencode 2.2.5 -> 2.4.1, with `launch-profiles.test.ts`,
+  `acp-client.test.ts` (real smoke versions) and
+  `references/command-center.md` changed in step. Nothing else changed: same
+  `acp` argv, `--version` probe, agent names, ACP protocol version 1.
+- Compatibility confirmed with the real ACK/echo/graceful-exit smoke
+  (`GOAL_ACP_SMOKE=1`): omp 19.2.0 passes on its default model; opencode
+  2.4.1 passes with `GOAL_ACP_MODEL=opencode/deepseek-v4.1-flash-free`. Its
+  default model and every `opencode-go/*` model return `auth_required`
+  ("An active OpenCode Go subscription is required"), an account issue, not
+  an ACP one.
+- Found while smoking, and fixed: `environmentNamesForUnit` forwarded every
+  parent env name as `systemd-run -E`, and systemd rejects names like
+  `SENTRY-TRACE` (set inside Claude Code sessions), so `start` failed with
+  `unit_start_timeout` before the unit existed. `systemd-lifecycle.ts` now
+  drops names that are not `^[A-Za-z_][A-Za-z0-9_]*$` (the variable just
+  does not reach the harness), and `buildSystemdRunArgs` refuses them with
+  `cgroup_invalid`. Two regression tests in `systemd-lifecycle.test.ts`.
+- Tests: goal runtime 114/114 pass across all 8 files (acp-client 30,
+  command-center 5, control-message 13, coordinator-state 35,
+  launch-profiles 9, ownership-race 1, progress 16, systemd-lifecycle 5);
+  both real smokes pass from a Claude Code session with `SENTRY-TRACE` set;
+  `bun run typecheck` clean.
+- Docs: watch item 1 in `architecture-orchestration.html` (plus its header
+  chips, pin label and test card) and the watch item in
+  `orchestration-wave-running.html` now say the drift is fixed.
+
 ## 2026-11-25 — Orchestration maps rebuilt for native lanes
 
 User: "better to rebuild the maps make it better docs that reflect current

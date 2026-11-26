@@ -139,11 +139,20 @@ export function isValidInvocationId(value: string | null): value is string {
   return typeof value === "string" && INVOCATION_RE.test(value);
 }
 
-/** Copy names only; values stay out of argv. Excludes manager-owned names. */
+/**
+ * systemd only accepts shell-identifier names; `systemd-run -E` with any other
+ * name (for example `SENTRY-TRACE`) refuses to create the unit at all.
+ */
+const SYSTEMD_ENV_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/**
+ * Copy names only; values stay out of argv. Excludes manager-owned names and
+ * names systemd cannot carry, which are dropped rather than failing the launch.
+ */
 export function environmentNamesForUnit(env: NodeJS.ProcessEnv): string[] {
   const names: string[] = [];
   for (const name of Object.keys(env).sort()) {
-    if (name.length === 0 || name.includes("=") || /[\u0000-\u001f\u007f]/.test(name)) continue;
+    if (!SYSTEMD_ENV_NAME_RE.test(name)) continue;
     if (EXCLUDED_ENV_NAMES.has(name)) continue;
     if (env[name] === undefined) continue;
     names.push(name);
@@ -180,7 +189,7 @@ export function buildSystemdRunArgs(input: SystemdRunCommandInput): string[] {
   }
   const envArgs: string[] = [];
   for (const name of input.environment_names) {
-    if (name.length === 0 || name.includes("=") || /[\u0000-\u001f\u007f]/.test(name)) {
+    if (!SYSTEMD_ENV_NAME_RE.test(name)) {
       throw new SystemdLifecycleError("cgroup_invalid", "invalid environment name");
     }
     if (EXCLUDED_ENV_NAMES.has(name)) continue;

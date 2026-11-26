@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   SystemdLifecycleError,
   assertUnitName,
+  buildSystemdRunArgs,
   environmentNamesForUnit,
   newUnitName,
   readUnitCgroup,
@@ -32,6 +33,34 @@ describe("systemd lifecycle boundaries", () => {
     expect(names).not.toContain("INVOCATION_ID");
     expect(names).not.toContain("NOTIFY_SOCKET");
     expect(names).not.toContain("LISTEN_FDS");
+  });
+
+  test("drops environment names systemd cannot carry", () => {
+    const names = environmentNamesForUnit({
+      PATH: "/bin",
+      _UNDERSCORE: "1",
+      "SENTRY-TRACE": "trace-id",
+      "dotted.name": "x",
+      "1LEADING_DIGIT": "x",
+    } as NodeJS.ProcessEnv);
+    expect(names).toContain("PATH");
+    expect(names).toContain("_UNDERSCORE");
+    expect(names).not.toContain("SENTRY-TRACE");
+    expect(names).not.toContain("dotted.name");
+    expect(names).not.toContain("1LEADING_DIGIT");
+  });
+
+  test("buildSystemdRunArgs refuses a name systemd would reject", () => {
+    expect(() =>
+      buildSystemdRunArgs({
+        unit_name: newUnitName(),
+        cwd: "/tmp",
+        executable: "/usr/bin/true",
+        argv: [],
+        environment_names: ["SENTRY-TRACE"],
+        stop_timeout_seconds: 30,
+      }),
+    ).toThrow(SystemdLifecycleError);
   });
 
 

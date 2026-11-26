@@ -269,8 +269,8 @@
   <section>
     <h2><span class="dot" style="background:var(--danger)"></span>Watch items</h2>
     <div class="cards">
-      <div class="card danger"><h3><b>Multi-plan waves cannot start today</b> <span class="sev warn">broken</span></h3>
-        <p>The command center's version pins (omp 18.17.0, opencode 2.2.5) do not match the installed omp 19.2.0 and opencode 2.4.1, so <code>start</code> fails with <code>version_drift</code>. Single-plan waves are unaffected. <code>runtime/launch-profiles.ts:54, 68</code></p></div>
+      <div class="card"><h3><b>Multi-plan version drift fixed 2026-11-26</b> <span class="sev soft">resolved</span></h3>
+        <p>The command center now pins the installed omp 19.2.0 and opencode 2.4.1, both confirmed by the real ACP smoke. The pins still fail closed, so each harness upgrade needs a new smoke and bump. Launching from a Claude Code session also works now: env names systemd rejects, such as <code>SENTRY-TRACE</code>, are dropped instead of failing the unit with <code>unit_start_timeout</code>. <code>runtime/launch-profiles.ts:54, 68</code></p></div>
       <div class="card danger"><h3><b>Crumb return files split the recovery truth</b> <span class="sev warn">inconsistency</span></h3>
         <p>Crumb results are files next to the worktrees, while lane results live in <code>plan.md</code>. <code>references/crumb-execution.md:37-51</code></p></div>
       <div class="card"><h3><b>No defined source for rc and timing of native lanes</b> <span class="sev soft">soft</span></h3>

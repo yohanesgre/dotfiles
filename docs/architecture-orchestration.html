@@ -86,7 +86,7 @@
     <div class="kicker">Architecture Map</div>
     <h1>Orchestration</h1>
     <p class="sub">How <code>/goal</code> and <code>/orchestrate</code> turn a frozen plan into merged PRs: an optional command center, one coordinator per plan, native subagent lanes in their own worktrees.</p>
-    <div class="chips"><span class="chip"><b>14</b> nodes</span><span class="chip">lanes = <b>native subagents</b></span><span class="chip">hosts: <b>omp · opencode</b></span><span class="chip">selftests <b>16/16</b></span><span class="chip">runtime tests <b>24/27</b></span><span class="chip">H2H: <b>version drift</b></span></div>
+    <div class="chips"><span class="chip"><b>14</b> nodes</span><span class="chip">lanes = <b>native subagents</b></span><span class="chip">hosts: <b>omp · opencode</b></span><span class="chip">selftests <b>16/16</b></span><span class="chip">runtime tests <b>114/114</b> + 2 smokes</span><span class="chip">H2H: <b>pins current</b></span></div>
   </header>
 <nav class="nav" aria-label="Orchestration maps">
   <a href="architecture-orchestration.html" aria-current="page">Architecture</a>
@@ -167,7 +167,7 @@
 <rect width="340" height="110" rx="12"/>
 <text class="t" x="20" y="28">coordinator harness (ACP)</text>
 <text class="s" x="20" y="50">systemd-run --user · &lt;cli&gt; acp</text>
-<text class="s" x="20" y="72">pins: omp 18.17.0 · opencode 2.2.5</text>
+<text class="s" x="20" y="72">pins: omp 19.2.0 · opencode 2.4.1</text>
 <text class="s" x="20" y="94">runtime/systemd-lifecycle.ts:189-211</text>
 </g>
 <g class="n boot" transform="translate(540,40)">
@@ -308,8 +308,8 @@
           <ul><li>Snapshot/check/rollback on temp repos.</li></ul></div>
         <div class="card"><h3><b>7/7 passing</b> <span class="who">selftest-logging.sh</span></h3>
           <ul><li>runlog.sh and run-report.sh on a temp log.</li></ul></div>
-        <div class="card"><h3><b>24/27 passing</b> <span class="who">goal runtime: command-center, launch-profiles, control-message</span></h3>
-          <ul><li>All 3 failures are the version-drift pin (watch item 1).</li><li>acp-client, coordinator-state, progress, ownership-race and systemd tests were not run for this snapshot.</li></ul></div>
+        <div class="card"><h3><b>114/114 passing</b> <span class="who">goal runtime: all 8 test files</span></h3>
+          <ul><li>acp-client, command-center, control-message, coordinator-state, launch-profiles, ownership-race, progress, systemd-lifecycle (2026-11-26).</li><li>Real ACP smokes pass: omp 19.2.0 on its default model, opencode 2.4.1 with <code>GOAL_ACP_MODEL=opencode/deepseek-v4.1-flash-free</code>.</li></ul></div>
         <div class="card"><h3><b>4 selftests, not run</b> <span class="who">work-plans</span></h3>
           <ul><li>plan-check, plan-event, plan-root, migrate-status.</li></ul></div>
       </div>
@@ -319,8 +319,8 @@
   <section>
     <h2><span class="dot" style="background:var(--danger)"></span>Watch items</h2>
     <div class="cards">
-      <div class="card danger"><h3><b>1 · H2H cannot launch on this machine</b> <span class="sev warn">broken</span></h3>
-        <p>Installed omp 19.2.0 and opencode 2.4.1; the runtime pins omp 18.17.0 and opencode 2.2.5, so <code>start</code> fails closed with <code>version_drift</code>. Single-plan <code>/goal</code> and <code>/orchestrate</code> are unaffected. <code>runtime/launch-profiles.ts:54, 68</code></p></div>
+      <div class="card"><h3><b>1 · H2H version drift: fixed 2026-11-26</b> <span class="sev soft">resolved</span></h3>
+        <p>Pins bumped to the installed omp 19.2.0 and opencode 2.4.1 after both real ACK/echo/graceful-exit smokes passed. They still fail closed, so the next <code>@latest</code> upgrade needs another smoke and bump. The same day, launches from a Claude Code session were fixed too: its <code>SENTRY-TRACE</code> variable made <code>systemd-run</code> refuse the unit (<code>unit_start_timeout</code>), and names systemd cannot carry are now dropped. <code>runtime/launch-profiles.ts:54, 68</code>, <code>runtime/systemd-lifecycle.ts:142-160</code></p></div>
       <div class="card danger"><h3><b>2 · omp has no steward or researcher agent</b> <span class="sev warn">gap</span></h3>
         <p>An omp coordinator that needs either role sends that lane to WAIT; opencode has both. <code>config/omp/agents/</code>, <code>orchestration/SKILL.md:225-227</code></p></div>
       <div class="card danger"><h3><b>3 · Crumb return files live outside plan.md</b> <span class="sev warn">inconsistency</span></h3>

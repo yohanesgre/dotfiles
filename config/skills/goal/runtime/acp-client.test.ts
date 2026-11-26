@@ -659,7 +659,7 @@ async function runRealSmoke(
 test.skipIf(!SMOKE || resolveExecutablePath("omp") === null)(
   "real OMP: ACK before work, structured echo, and graceful owned exit",
   async () => {
-    await runRealSmoke("omp", "18.17.0");
+    await runRealSmoke("omp", "19.2.0");
   },
   300_000,
 );
@@ -667,7 +667,7 @@ test.skipIf(!SMOKE || resolveExecutablePath("omp") === null)(
 test.skipIf(!SMOKE || resolveExecutablePath("opencode") === null)(
   "real OpenCode: ACK before work, structured echo, and graceful owned exit",
   async () => {
-    await runRealSmoke("opencode", "2.2.5");
+    await runRealSmoke("opencode", "2.4.1");
   },
   300_000,
 );
