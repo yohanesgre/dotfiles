@@ -115,20 +115,12 @@ in
         fi
       '';
 
-  # jev (TypeSafe) routing extension for omp. `omp install` materializes
-  # ~/.omp/plugins (node_modules + omp-plugins.lock.json) — derived state, so the
-  # repo records intent as the command rather than tracking the lockfile.
-  # Judgments stay opt-in: the extension is disabled until `/jev enable`.
-  home.activation.ompInstallJev = lib.hm.dag.entryAfter [ "writeBoundary" "upstreamInstall" ] ''
-    OMP="$HOME/.bun/bin/omp"
-    if [ -x "$OMP" ]; then
-      if "$OMP" install omp-jev >/dev/null 2>&1; then
-        echo "omp: omp-jev plugin installed/updated"
-      else
-        echo "omp: omp-jev install failed (continuing)" >&2
-      fi
-    else
-      echo "omp: omp binary missing — skipping omp-jev" >&2
-    fi
-  '';
+  # No jev *plugin* for omp: omp-jev (0.1.1, its only release, no repository)
+  # and jev-agent-tools both build their UI on pi-tui's pre-19 Component/Box
+  # API, which omp 19 replaced with the reactive UiNode tree, so neither
+  # extension loads (omp rejects them by name at install). omp gets the same
+  # judgments from jev-mcp, the 12 tools above over the shared key path, and
+  # omp-maestro's router does load but classifies and re-routes every prompt
+  # by default with no persisted off switch, so it is not installed either.
+  # Revisit when an omp-19-compatible jev extension ships.
 }
