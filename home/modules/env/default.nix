@@ -138,4 +138,64 @@
         unset _py _toml _key _tmp _base
   '';
 
+  # Persist the same keys into systemd's environment.d so they survive a reboot.
+  # The systemd user manager only reads environment.d at startup (and uwsm hands
+  # the result to the compositor), so this applies on the next login; the
+  # import-environment above still covers the current session. A real 0600 file,
+  # never home.file: the Nix store is world-readable.
+  home.activation.persistDotEnv = lib.hm.dag.entryAfter [ "writeBoundary" "loadDotEnv" ] ''
+        _py=${pkgs.python3}/bin/python3
+        _envdir="$HOME/.config/environment.d"
+        _envfile="$_envdir/90-dotfiles-env.conf"
+        _toml=""
+        for _base in "$HOME/projects/dotfiles" "$HOME"; do
+          if [ -f "$_base/.env.toml" ]; then _toml="$_base/.env.toml"; break; fi
+        done
+
+        if [ -n "$_toml" ]; then
+          $DRY_RUN_CMD mkdir -p "$_envdir"
+          "$_py" - "$_toml" "$_envfile" <<'PY'
+    import os, sys, tomllib
+
+    src, dst = sys.argv[1], sys.argv[2]
+    data = tomllib.load(open(src, "rb"))
+    lines = []
+
+    def quote(v):
+        return '"' + str(v).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+    def emit(k, v):
+        # Per-profile gateway credentials never belong in the shared session env
+        # (same filter as loadDotEnv).
+        if k.startswith(("DISCORD_BOT_TOKEN", "DISCORD_ALLOWED_USERS", "OWNER_DISCORD_USER_ID")):
+            return
+        if isinstance(v, dict):
+            for sk, sv in v.items():
+                emit(f"{k}_{sk}", sv)
+            return
+        if isinstance(v, bool):
+            v = str(v).lower()
+        elif v is None:
+            v = ""
+        lines.append(f"{k}={quote(v)}")
+
+    for k, v in data.items():
+        emit(k, v)
+
+    tmp = dst + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write("\n".join(lines) + ("\n" if lines else ""))
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, dst)
+    PY
+          echo "env: wrote environment.d/90-dotfiles-env.conf (0600)"
+        else
+          $DRY_RUN_CMD rm -f "$_envfile"
+          echo "env: no .env.toml, removed environment.d/90-dotfiles-env.conf"
+        fi
+
+        unset _py _envdir _envfile _toml _base
+  '';
+
 }
