@@ -19,7 +19,6 @@
     ./modules/omp
     ./modules/claude
     ./modules/ringle
-    ./modules/openbot
     ./modules/herdr
     ./modules/nix
     ./modules/skills

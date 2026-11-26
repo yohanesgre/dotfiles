@@ -10,5 +10,8 @@
     ../modules/terminal/ghostty.nix
     ../modules/fastfetch
     ../modules/neovim
+    # Self-hosted OpenBot server (Docker). Desktop/laptop only: Omarchy has no
+    # Docker enabled and the container is not wanted on the laptop.
+    ../modules/openbot
   ];
 }

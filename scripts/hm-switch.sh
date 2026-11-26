@@ -56,9 +56,9 @@ export PATH="$HOME/.nix-profile/bin:/nix/var/nix/profiles/default/bin:$PATH"
 unset _nix_profile
 
 case "$HOST" in
-    desktop|homestation|laptop|dell-xps13|dell-xps13-cachyos) ;;
+    desktop|homestation|laptop|dell-xps13|dell-xps13-cachyos|omarchy) ;;
     *)
-        echo "Unknown host: $HOST (expected desktop|laptop|dell-xps13|dell-xps13-cachyos)" >&2
+        echo "Unknown host: $HOST (expected desktop|laptop|dell-xps13|dell-xps13-cachyos|omarchy)" >&2
         exit 1
         ;;
 esac
