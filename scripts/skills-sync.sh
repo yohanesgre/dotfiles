@@ -35,6 +35,21 @@
 #   --list/--check/--wired   see above
 set -euo pipefail
 
+# Home Manager activation runs with a minimal PATH (nix store only). The
+# manifest parser below is plain `python3`, which lives in /usr/bin here.
+export PATH="/usr/bin:/bin:$PATH"
+
+# `npx` is not guaranteed: Omarchy's nodejs ships only /usr/bin/node and the
+# isolated `npm` package may be absent. Bun is installed by home/modules/upstream,
+# so fall back to bunx.
+if command -v npx >/dev/null 2>&1; then
+    NPX=(npx)
+elif [ -x "$HOME/.bun/bin/bunx" ]; then
+    NPX=("$HOME/.bun/bin/bunx")
+else
+    NPX=(npx)
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 MANIFEST="$REPO_ROOT/config/skills/sources.json"
@@ -309,14 +324,14 @@ PY
                 echo "MISSING  $id: ${ADD_ARGS[*]//--skill /}"
                 continue
             fi
-            CMD=(npx -y skills add "$repo" "${ADD_ARGS[@]}" -y -a "$AGENT")
+            CMD=("${NPX[@]}" -y skills add "$repo" "${ADD_ARGS[@]}" -y -a "$AGENT")
             [ "$COPY" = true ] && CMD+=(--copy)
             RUN_DIR="$HOME"
             [ "$GLOBAL" != true ] && RUN_DIR="$PROJECT"
             if [ "$DRYRUN" = true ]; then
                 echo "(dry-run) (cd $RUN_DIR && ${CMD[*]})"
             else
-                ( cd "$RUN_DIR" && "${CMD[@]}" ) || echo "  ! $id: install failed (continuing)" >&2
+                ( cd "$RUN_DIR" && "${CMD[@]}" < /dev/null ) || echo "  ! $id: install failed (continuing)" >&2
             fi
         done < "$SELECTED"
         if [ "$MODE" = check ]; then
@@ -390,11 +405,11 @@ PY
             for s in $skills; do
                 ADD_ARGS+=(--skill "$s")
             done
-            CMD=(npx -y skills add "$repo" "${ADD_ARGS[@]}" -y -a universal --copy)
+            CMD=("${NPX[@]}" -y skills add "$repo" "${ADD_ARGS[@]}" -y -a universal --copy)
             echo "  $repo: $skills"
             echo "    (cd $SCRATCH && ${CMD[*]})"
             if [ "$DRYRUN" != true ]; then
-                ( cd "$SCRATCH" && "${CMD[@]}" ) || { echo "  ! $repo fetch failed (continuing)" >&2; continue; }
+                ( cd "$SCRATCH" && "${CMD[@]}" < /dev/null ) || { echo "  ! $repo fetch failed (continuing)" >&2; continue; }
                 COPIED=0
                 for s in $skills; do
                     src="$SCRATCH/.agents/skills/$s"
