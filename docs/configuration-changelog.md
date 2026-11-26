@@ -4,6 +4,40 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-11-26 — Omarchy host applied (first machine), zsh, persistent env
+
+First real `yohanes@omarchy` install (Omarchy 4.5.0-3, host
+`dellxps13-omarchy`). Port itself landed in 13d7915; this entry records the
+fixes it needed once actually switched.
+
+- `scripts/hm-switch.sh`: auto-detect set `HOST=omarchy` but the whitelist
+  below still rejected it. Added `omarchy` to the case and the error message.
+- `home/common.nix`: `modules/openbot` moved to `home/profiles/cachyos.nix`.
+  Its `ExecStartPre` polls Docker with `TimeoutStartSec=600`, and Docker is
+  inactive on Omarchy, so the first switch hung until the start job failed.
+  Desktop/laptop outputs keep openbot; Omarchy no longer installs it.
+- Login shell: `omarchy-zsh` + `omarchy-setup-zsh`, then `chsh` to
+  `/usr/bin/zsh`. The CachyOS zsh module (OMZ/p10k) stays out of the host.
+  Omarchy keeps `~/.zshrc`; `home/hosts/omarchy.nix` writes
+  `~/.config/dotfiles/shell.zsh` (PATH priority + hm-* aliases) and appends one
+  idempotent source line at the bottom of `~/.zshrc`.
+- `home/modules/env`: new `persistDotEnv` activation writes the same flat
+  `.env.toml` keys to `~/.config/environment.d/90-dotfiles-env.conf` (0600),
+  so keys survive a reboot for user services and the uwsm session. Real file,
+  not `home.file`, because the Nix store is world-readable.
+- `scripts/skills-sync.sh`: prepend `/usr/bin:/bin` to PATH. HM activation
+  paths are nix-store-only, so the manifest parser's `python3` was not found
+  and global skill sync silently skipped. Also fall back to `bunx` when `npx`
+  is absent (Omarchy's `nodejs` ships only `/usr/bin/node`; npm/npx are a
+  separate package), and run both installers with `< /dev/null` — npx was
+  consuming the `while read` source list on stdin, so only the first source
+  installed per activation.
+- Not repo changes: `~/projects/ringle` cloned + `bun install` (the pull unit
+  needs `cli/main.ts`), and `.env.toml` chmod 0600.
+
+Verified: switch exit 0; Omarchy hypr/shell/ghostty/fastfetch/nvim untouched;
+ringle pull `pulled 17, deleted 0`; openbot unit removed.
+
 ## 2026-11-26 — Goal H2H pins bumped to omp 19.2.0 / opencode 2.4.1; env-name launch fix
 
 Fixes the `version_drift` watch item from the 2026-11-25 map rebuild:

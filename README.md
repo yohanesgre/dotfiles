@@ -32,6 +32,30 @@ curl -fsSL https://raw.githubusercontent.com/yohanesgre/dotfiles/main/scripts/bo
 
 Prereqs: Nix 2.35+ with flakes (`experimental-features = nix-command flakes`), `git`, `curl`.
 
+### Omarchy
+
+Omarchy (Arch + Hyprland) keeps ownership of packages, the login shell, nvim,
+fastfetch and the terminal. The `omarchy` host imports only the shared base
+(no `home/profiles/cachyos.nix`):
+
+```bash
+git clone https://github.com/yohanesgre/dotfiles.git ~/projects/dotfiles
+bash ~/projects/dotfiles/scripts/install-nix.sh --daemon
+bash ~/projects/dotfiles/scripts/hm-switch.sh   # auto-detects Omarchy
+```
+
+One-time extras, outside the flake:
+
+```bash
+sudo pacman -S zsh omarchy-zsh && omarchy-setup-zsh
+chsh -s /usr/bin/zsh                 # or `omarchy-setup-zsh` then relogin
+git clone git@github.com:yohanesgre/ringle.git ~/projects/ringle && (cd ~/projects/ringle && bun install)
+```
+
+`.env.toml` keys are imported into the current systemd user manager and, since
+2026-11-26, persisted to `~/.config/environment.d/90-dotfiles-env.conf` (0600)
+so they survive a reboot for user services and the uwsm session.
+
 ## Shortcuts
 
 After first switch (`home/modules/shell/zsh.nix`):
@@ -49,13 +73,13 @@ hm-validate  # scripts/validate.sh
 ```
 flake.nix                   # nixpkgs-unstable + home-manager; mkHome (5 homeConfigurations); devShells; nixfmt
 home/common.nix             # platform-neutral shared imports (every host)
-home/profiles/cachyos.nix   # CachyOS layer: pacman, zsh, ghostty, fastfetch, neovim
+home/profiles/cachyos.nix   # CachyOS layer: pacman, zsh, ghostty, fastfetch, neovim, openbot
 home/hosts/{desktop,laptop}.nix   # CachyOS hosts: import the profile (desktop also hermes)
 home/hosts/omarchy.nix      # Omarchy host: shared base only, no CachyOS profile
 home/modules/pacman/        # declarative pacman + AUR list, synced every switch (CachyOS profile)
 home/modules/upstream/      # bun / codegraph / rtk / engram / herdr / omp / jev-mcp / cf installers
 home/modules/manual/        # manual activation hook (no-op; installers live in upstream/)
-home/modules/               # shared: env, opencode, codex, omp, claude, ringle, openbot, herdr, nix, skills
+home/modules/               # shared: env, opencode, codex, omp, claude, ringle, herdr, nix, skills
                             # CachyOS profile: pacman, shell (zsh), terminal (ghostty), fastfetch, neovim
                             # desktop only: hermes
                             # claude/ = Claude Code + Desktop (upstream installers), ringle MCP, settings
