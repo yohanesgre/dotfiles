@@ -82,6 +82,52 @@ in
         unset goal_skip EFFECTIVE_REAL
       '';
 
+  # goal CLI (config/skills/goal/tool): the only writer of a goal's state.
+  # A wrapper like ~/.local/bin/ringle: pins the upstream bun and runs the
+  # checkout directly, so the repo stays the source of truth.
+  home.file.".local/bin/goal" = {
+    executable = true;
+    text = ''
+      #!/bin/sh
+      exec "$HOME/.bun/bin/bun" "$HOME/projects/dotfiles/config/skills/goal/tool/cli/main.ts" "$@"
+    '';
+  };
+
+  # Build the goal tool's proven core. spec/fsm.mjs is gitignored: it is
+  # compiled from spec/fsm.bend only after `bend PROOF.bend` prints
+  # ALL PROOFS CHECK, so the code the CLI runs is the code that was proven.
+  # A failed proof or a missing bun/bend keeps the previous fsm.mjs and warns.
+  # Never `exit`: snippets share one activation script.
+  home.activation.goalTool =
+    lib.hm.dag.entryAfter [ "writeBoundary" "skillsLinks" "upstreamInstall" ]
+      ''
+        GOAL_TOOL="$HOME/projects/dotfiles/config/skills/goal/tool"
+        BUN_BIN="$HOME/.bun/bin/bun"
+        BEND_BIN="$HOME/.bend/bin/bend"
+        if [ ! -f "$GOAL_TOOL/spec/fsm.bend" ]; then
+          echo "goal tool: source missing at $GOAL_TOOL — skipping (continuing)" >&2
+        elif [ ! -x "$BUN_BIN" ] || [ ! -x "$BEND_BIN" ]; then
+          echo "goal tool: bun or bend missing — skipping build (continuing)" >&2
+        else
+          (cd "$GOAL_TOOL" && "$BUN_BIN" install --frozen-lockfile --ignore-scripts >/dev/null) \
+            || echo "goal tool: bun install failed (continuing)" >&2
+          # capture, not `| grep -q`: under pipefail an early grep exit can
+          # SIGPIPE bend and fail the check even when the proofs pass
+          goal_proof=$(cd "$GOAL_TOOL/spec" && BEND_NO_TELEMETRY=1 "$BEND_BIN" PROOF.bend 2>&1 || true)
+          if case "$goal_proof" in *"ALL PROOFS CHECK"*) true ;; *) false ;; esac; then
+            if (cd "$GOAL_TOOL/spec" && BEND_NO_TELEMETRY=1 "$BEND_BIN" fsm.bend -o fsm.new.mjs >/dev/null 2>&1 && mv -f fsm.new.mjs fsm.mjs); then
+              echo "goal tool: proofs check, core compiled"
+            else
+              rm -f "$GOAL_TOOL/spec/fsm.new.mjs"
+              echo "goal tool: compiling fsm.bend failed, keeping previous fsm.mjs (continuing)" >&2
+            fi
+          else
+            echo "goal tool: proofs do not check, keeping previous fsm.mjs (continuing)" >&2
+          fi
+        fi
+        unset GOAL_TOOL BEND_BIN goal_proof
+      '';
+
   # Externalized skills install globally on every switch via `npx skills`
   # (-a universal from $HOME -> ~/.agents/skills). Upstream owns their content,
   # dotfiles owns the set. Idempotent (existing SKILL.md dirs skipped);

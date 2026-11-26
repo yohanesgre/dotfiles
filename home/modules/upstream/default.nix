@@ -183,6 +183,18 @@
       warn "bun missing — skipping cf"
     fi
 
+    # bend: HigherOrderCO Bend v2 — dependently typed language whose proofs gate
+    # the goal tool's state machine (config/skills/goal/tool/spec) and ringle's.
+    # Official installer (checksum-verified tarball -> ~/.bend, no sudo).
+    # Installed only when missing, never auto-updated: a new Bend can change
+    # what the proofs accept, so update by hand and re-run `bun run proof`.
+    if [ -x "$HOME/.bend/bin/bend" ]; then
+      info "bend present (not auto-updated)"
+    else
+      info "installing bend (bend-lang.com)..."
+      curl -fsSL https://bend-lang.com/install.sh | sh 2>&1 || warn "bend install failed (continuing)"
+    fi
+
     # never block switch
     true
   '';

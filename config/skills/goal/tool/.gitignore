@@ -1,0 +1,4 @@
+node_modules/
+dist/
+spec/fsm.mjs
+spec/fsm.new.mjs

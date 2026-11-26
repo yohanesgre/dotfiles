@@ -1,0 +1,24 @@
+{
+  "name": "goal-tool",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "goal": "cli/main.ts"
+  },
+  "scripts": {
+    "proof": "cd spec && BEND_NO_TELEMETRY=1 bend PROOF.bend",
+    "mutants": "bun spec/mutants.ts",
+    "fsm": "cd spec && BEND_NO_TELEMETRY=1 bend fsm.bend -o fsm.mjs",
+    "pretest": "bun run fsm",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "build": "bun run fsm && bun build cli/main.ts --compile --outfile dist/goal"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.13",
+    "typescript": "6.0.2"
+  }
+}
