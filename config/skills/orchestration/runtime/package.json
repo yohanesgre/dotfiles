@@ -1,5 +1,5 @@
 {
-  "name": "goal-runtime",
+  "name": "orchestration-runtime",
   "private": true,
   "type": "module",
   "scripts": {

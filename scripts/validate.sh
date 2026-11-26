@@ -125,8 +125,8 @@ _cmd_exists() { check_cmd "$1"; }
 # `{env:VAR}` is opencode's own substitution; it expands to an https URL at runtime.
 _url_valid() { [[ "$1" =~ ^(https?://|\{env:[A-Z_][A-Z0-9_]*\}/) ]]; }
 
-_goal_h2h_tests() {
-    local runtime="$REPO_ROOT/config/skills/goal/runtime"
+_h2h_tests() {
+    local runtime="$REPO_ROOT/config/skills/orchestration/runtime"
     (
         cd "$runtime" &&
         bun install --frozen-lockfile --ignore-scripts &&
@@ -344,7 +344,7 @@ if [ "$CI_MODE" = true ]; then
 elif ! command -v bun >/dev/null 2>&1; then
     skip "bun not in PATH"
 else
-    check "Goal H2H runtime typecheck and tests" _goal_h2h_tests
+    check "Orchestration H2H runtime typecheck and tests" _h2h_tests
 fi
 echo ""
 

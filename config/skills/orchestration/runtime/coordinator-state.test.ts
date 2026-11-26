@@ -225,7 +225,7 @@ function observation(
 }
 
 describe("CoordinatorStore registry", () => {
-  test("persists the goal registry under repo-scoped .goals with private files", () => {
+  test("persists the goal registry under repo-scoped .centers with private files", () => {
     const world = makeWorld(["alpha"]);
     const store = storeFor(world);
     const state = store.createGoal(goalSpec([planSpec("alpha")]));
@@ -234,7 +234,7 @@ describe("CoordinatorStore registry", () => {
     expect(store.goal_path).toBe(
       join(
         dirname(store.plan_root),
-        ".goals",
+        ".centers",
         basename(store.plan_root),
         "goal-one",
         "goal.json",
@@ -257,7 +257,7 @@ describe("CoordinatorStore registry", () => {
     expectCode(() => missing.read(), "not_found");
     const missingDirectory = join(
       dirname(store.plan_root),
-      ".goals",
+      ".centers",
       basename(store.plan_root),
       "goal-missing",
     );
@@ -319,7 +319,7 @@ describe("CoordinatorStore registry", () => {
     );
 
     const symlinkWorld = makeWorld(["alpha"]);
-    const goalsDirectory = join(dirname(symlinkWorld.planRoot), ".goals");
+    const goalsDirectory = join(dirname(symlinkWorld.planRoot), ".centers");
     const elsewhere = join(symlinkWorld.base, "goals-elsewhere");
     mkdirSync(elsewhere, { recursive: true });
     symlinkSync(elsewhere, goalsDirectory, "dir");

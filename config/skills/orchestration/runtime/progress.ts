@@ -1,5 +1,5 @@
 /**
- * Read-only progress observation for the /goal command center.
+ * Read-only progress observation for the orchestration command center.
  *
  * Reads the coordinator-owned canonical artifacts (plan.md, status.md,
  * lanes/*.md, report.md) under the resolved plan root. It never writes child

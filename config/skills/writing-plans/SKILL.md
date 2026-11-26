@@ -27,7 +27,7 @@ This skill **authors** the plan document — the what and how (files, code, test
 
 - `work-plans` owns heartbeat, timeline, worktree setup, and closure. This skill may author its `plan.md` directly; do not create a second implementation-plan document for the same work.
 - If an implementation plan already exists elsewhere, link it as input from the tracked plan rather than maintaining duplicate task lists.
-- Default execution uses `work-plans`: one dedicated worktree, with the current session implementing ordered steps. Explicit `/orchestrate` loads `orchestration`; explicit `/goal` loads `goal` first to choose inline single-plan or multi-plan command-center routing.
+- Default execution uses `work-plans`: one dedicated worktree, with the current session implementing ordered steps. Explicit `/orchestrate` loads `orchestration`, which runs one plan inline or several approved plans of one goal through its command center.
 
 ## Scope Check
 
@@ -150,8 +150,9 @@ or the worktree.
   a worktree or begin implementation.
 - **Execution already requested:** continue with the `work-plans` workflow, subject
   to the project's git approvals. Do not ask the user to choose an execution mode.
-- **Explicit `/goal`:** return the authored plans to `goal` for approval and
-  single-plan versus command-center routing; do not bypass it by starting lanes.
+- **Plans for a goal:** set `goal: <goal>` in each plan.md; `/goal` itself
+  never plans or executes. Single-plan versus command-center execution is
+  chosen through explicit `/orchestrate`; do not bypass it by starting lanes.
 - **Explicit `/orchestrate`:** load `orchestration` and follow its single-plan
   execution gate and lane lifecycle.
 

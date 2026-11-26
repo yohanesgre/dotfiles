@@ -1,17 +1,17 @@
 /**
- * Command-center registry for the /goal multi-plan flow.
+ * Command-center registry for multi-plan orchestration (one coordinator per plan).
  *
  * Harness-neutral. No host SDK imports. All state lives outside every
- * checkout, under <parent of plan root>/.goals/<repo-id>/. The repository-wide
+ * checkout, under <parent of plan root>/.centers/<repo-id>/. The repository-wide
  * ownership ledger is shared by every manager of the same repository (linked
  * worktrees resolve the same plan root), so two command centers cannot reserve
  * the same canonical plan.
  *
  * Files:
- *   .goals/<repo-id>/.lock                 repo-wide exclusive flock
- *   .goals/<repo-id>/ownership.json        cross-goal ownership ledger
- *   .goals/<repo-id>/<goal-id>/goal.json   frozen goal/plan registry + snapshot
- *   .goals/<repo-id>/<goal-id>/events.jsonl signed observation/request journal
+ *   .centers/<repo-id>/.lock                 repo-wide exclusive flock
+ *   .centers/<repo-id>/ownership.json        cross-goal ownership ledger
+ *   .centers/<repo-id>/<goal-id>/goal.json   frozen goal/plan registry + snapshot
+ *   .centers/<repo-id>/<goal-id>/events.jsonl signed observation/request journal
  *
  * Invariants:
  *   - plan heartbeats stay PLAN|WAIT|WORKING|DONE|FAILED (three lines)
@@ -3014,7 +3014,7 @@ export class CoordinatorStore {
     }
     this.goal_id = assertGoalId(options.goal_id);
     this.manager = normalizeManager(options.manager, "manager");
-    this.state_base = join(dirname(this.plan_root), ".goals");
+    this.state_base = join(dirname(this.plan_root), ".centers");
     if (isInside(this.state_base, this.repo_root)) {
       fail("invalid_path", "command-center state would be inside the repository");
     }
@@ -3931,10 +3931,10 @@ export class CoordinatorStore {
       );
       assertReportSlot(reportPath);
       const report = [
-        `# Goal report: ${record.goal_id}`,
+        `# Center report: ${record.goal_id}`,
         `created: ${new Date(now).toISOString()}`,
         `approval_revision: ${approvalRevision}`,
-        "result: completed — every registered plan has verified approved-revision evidence",
+        "result: center closed — every registered plan has verified approved-revision evidence (not a goal verdict; the goal CLI owns that)",
         "",
         "## Goal acceptance",
         ...record.acceptance.map((item) => `- ${item}`),

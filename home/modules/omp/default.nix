@@ -61,57 +61,59 @@ in
   # Runtime state in the same directory (agent.db, history.db, sessions/, blobs/,
   # cache/, skills/, extensions/) is NOT managed here — omp and the Herdr
   # integration own it.
-  home.activation.ompSyncConfig = lib.hm.dag.entryAfter [ "writeBoundary" "goalH2HDependencies" ] ''
-    SRC="$HOME/projects/dotfiles/config/omp"
-    DST="$HOME/.omp/agent"
-    if [ -d "$SRC" ]; then
-      mkdir -p "$DST"
-      for f in ${lib.concatStringsSep " " files}; do
-        if [ -f "$SRC/$f" ] && { [ ! -f "$DST/$f" ] || ! cmp -s "$SRC/$f" "$DST/$f"; }; then
-          $DRY_RUN_CMD cp -f "$SRC/$f" "$DST/$f"
-          echo "omp: synced $f"
+  home.activation.ompSyncConfig =
+    lib.hm.dag.entryAfter [ "writeBoundary" "orchestrationH2HDependencies" ]
+      ''
+        SRC="$HOME/projects/dotfiles/config/omp"
+        DST="$HOME/.omp/agent"
+        if [ -d "$SRC" ]; then
+          mkdir -p "$DST"
+          for f in ${lib.concatStringsSep " " files}; do
+            if [ -f "$SRC/$f" ] && { [ ! -f "$DST/$f" ] || ! cmp -s "$SRC/$f" "$DST/$f"; }; then
+              $DRY_RUN_CMD cp -f "$SRC/$f" "$DST/$f"
+              echo "omp: synced $f"
+            fi
+          done
+          if [ -d "$SRC/agents" ]; then
+            mkdir -p "$DST/agents"
+            for a in "$SRC/agents"/*.md; do
+              [ -f "$a" ] || continue
+              b="$(basename "$a")"
+              if [ ! -f "$DST/agents/$b" ] || ! cmp -s "$a" "$DST/agents/$b"; then
+                $DRY_RUN_CMD cp -f "$a" "$DST/agents/$b"
+                echo "omp: synced agents/$b"
+              fi
+            done
+          fi
+          # Our extension modules only — the same dir also holds
+          # herdr-omp-agent-state.ts, which the herdr integration installs and
+          # refreshes on its own schedule.
+          if [ -d "$SRC/extensions" ]; then
+            mkdir -p "$DST/extensions"
+            for e in "$SRC/extensions"/*.ts; do
+              [ -f "$e" ] || continue
+              b="$(basename "$e")"
+              if [ ! -f "$DST/extensions/$b" ] || ! cmp -s "$e" "$DST/extensions/$b"; then
+                $DRY_RUN_CMD cp -f "$e" "$DST/extensions/$b"
+                echo "omp: synced extensions/$b"
+              fi
+            done
+          fi
+          # Our skills only — the same root also holds `herdr`, installed and
+          # refreshed by the herdr module (`herdr --skill`). Per-skill copy, nothing pruned.
+          if [ -d "$SRC/skills" ]; then
+            for s in "$SRC/skills"/*/SKILL.md; do
+              [ -f "$s" ] || continue
+              d="$(basename "$(dirname "$s")")"
+              mkdir -p "$DST/skills/$d"
+              if [ ! -f "$DST/skills/$d/SKILL.md" ] || ! cmp -s "$s" "$DST/skills/$d/SKILL.md"; then
+                $DRY_RUN_CMD cp -f "$s" "$DST/skills/$d/SKILL.md"
+                echo "omp: synced skills/$d/SKILL.md"
+              fi
+            done
+          fi
         fi
-      done
-      if [ -d "$SRC/agents" ]; then
-        mkdir -p "$DST/agents"
-        for a in "$SRC/agents"/*.md; do
-          [ -f "$a" ] || continue
-          b="$(basename "$a")"
-          if [ ! -f "$DST/agents/$b" ] || ! cmp -s "$a" "$DST/agents/$b"; then
-            $DRY_RUN_CMD cp -f "$a" "$DST/agents/$b"
-            echo "omp: synced agents/$b"
-          fi
-        done
-      fi
-      # Our extension modules only — the same dir also holds
-      # herdr-omp-agent-state.ts, which the herdr integration installs and
-      # refreshes on its own schedule.
-      if [ -d "$SRC/extensions" ]; then
-        mkdir -p "$DST/extensions"
-        for e in "$SRC/extensions"/*.ts; do
-          [ -f "$e" ] || continue
-          b="$(basename "$e")"
-          if [ ! -f "$DST/extensions/$b" ] || ! cmp -s "$e" "$DST/extensions/$b"; then
-            $DRY_RUN_CMD cp -f "$e" "$DST/extensions/$b"
-            echo "omp: synced extensions/$b"
-          fi
-        done
-      fi
-      # Our skills only — the same root also holds `herdr`, installed and
-      # refreshed by the herdr module (`herdr --skill`). Per-skill copy, nothing pruned.
-      if [ -d "$SRC/skills" ]; then
-        for s in "$SRC/skills"/*/SKILL.md; do
-          [ -f "$s" ] || continue
-          d="$(basename "$(dirname "$s")")"
-          mkdir -p "$DST/skills/$d"
-          if [ ! -f "$DST/skills/$d/SKILL.md" ] || ! cmp -s "$s" "$DST/skills/$d/SKILL.md"; then
-            $DRY_RUN_CMD cp -f "$s" "$DST/skills/$d/SKILL.md"
-            echo "omp: synced skills/$d/SKILL.md"
-          fi
-        done
-      fi
-    fi
-  '';
+      '';
 
   # jev (TypeSafe) routing extension for omp. `omp install` materializes
   # ~/.omp/plugins (node_modules + omp-plugins.lock.json) — derived state, so the

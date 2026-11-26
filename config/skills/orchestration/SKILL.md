@@ -1,6 +1,6 @@
 ---
 name: orchestration
-description: 'Agent-lane orchestration plane — dispatch a frozen plan into isolated native subagent lanes and read-only native subagents, run the execution gate, verify, close out per lane, review, merge, and loop until the plan is done. One harness instance/coordinator owns one plan. Loaded by `/goal` after its planning phases, and directly by `/orchestrate`. Owns the main-session guard, simple/complex routing, the execution gate, isolate/dispatch/return, verify/loop, break points, and guardrails.'
+description: 'Agent-lane orchestration plane — dispatch a frozen plan into isolated native subagent lanes and read-only native subagents, run the execution gate, verify, close out per lane, review, merge, and loop until the plan is done. One harness instance/coordinator owns one plan; several approved plans of one goal run through the multi-plan command center (one coordinator per plan over H2H). Loaded only by explicit `/orchestrate`. Owns the main-session guard, simple/complex routing, the execution gate, isolate/dispatch/return, verify/loop, break points, and guardrails.'
 metadata:
   requires:
     - work-plans
@@ -9,9 +9,10 @@ metadata:
 # Orchestration
 
 Execute a frozen plan through dependency-safe native lanes, verification,
-review and approved close-out. `work-plans` owns tracking; optional `/goal`
-owns intake and multi-plan scheduling. `/orchestrate` runs inline for one plan
-or as one separate H2H coordinator; it never becomes the command center.
+review and approved close-out. `work-plans` owns tracking; `goal` owns the
+target and its verdict. `/orchestrate` runs inline for one plan, as one
+separate H2H coordinator, or (for several approved plans of one goal) as the
+command center below. A coordinator never becomes a command center.
 
 **One coordinator, one plan.** A coordinator is one harness instance and owns
 exactly one plan: `$PLAN_DIR`, its lanes, worktrees, workers, and records. A
@@ -56,7 +57,7 @@ Rules:
 
 ## Requires
 
-- `work-plans` — tracking-plane rules; orchestration owns in-loop updates + close-out, `goal` owns the open.
+- `work-plans` — tracking-plane rules; orchestration owns in-loop updates + close-out, work-plans owns the open (and its goal hooks).
 
 ## The orchestration graph (this skill IS the pipeline for it)
 
@@ -389,8 +390,8 @@ Auto close-out (per lane): the coordinator closes out a green + met lane:
 commit on its branch (conventional message, body = WHY), push (`git push -u
 origin <branch>`), and open a PR (base `main`, body = result + gate tails +
 deviations) — no reviewer before the PR exists. Lanes are edge-independent:
-each closes out as it turns green, no sibling wait. Invoking `/goal` (or
-`/orchestrate`) plus the approved gate is the explicit ask for the enumerated
+each closes out as it turns green, no sibling wait. Invoking
+`/orchestrate` plus the approved gate is the explicit ask for the enumerated
 lifecycle. Then the merge gate: a PR merges when CI is green AND its reviewer
 pass is green; reviewer findings route back to the lane (fix → push → CI
 re-runs). CI red → fix loop (counts toward the loop guard); unfixable → leave
@@ -466,6 +467,93 @@ rebase-before-PR, files-are-truth (incl. post-compaction recovery), one
 coordinator per plan, and plan-env hygiene: `references/edge-cases.md`. Read
 it before closing a wave.
 
+## Multi-plan command center (H2H)
+
+For several approved plans serving one goal, this session stays the command
+center and launches one separate coordinator harness per ready plan through
+H2H; each coordinator runs this skill for its own plan with its own native
+lanes. Two concurrent plans use three harness instances including the center.
+One plan never needs a center: run it inline.
+
+UI, database and backend work within one feature are usually lanes/waves,
+not plans. Plans are separate only when their outcomes and acceptance stand
+on their own. A plan's internal dependencies belong to its coordinator; only
+cross-plan dependencies belong to the center. An inline coordinator never
+turns itself into a center while keeping its old ownership; hand off under
+verified shutdown or start a separate center session.
+
+**The goal stays outside.** `goal_id` is the slug of the goal (goal CLI) the
+plans serve; `create_goal` refuses unless that goal is APPROVED or
+IN_PROGRESS. Every launched plan carries `goal: <goal_id>` in `plan.md`, so
+opening and closing go through `plan-event.sh` and its goal hooks. The center
+never sets the goal verdict: per-plan `verify` is its release attestation for
+dependents, `close_center` only closes the center, and the verdict comes from
+`goal verify`, which the last linked plan's close starts.
+
+Read `references/command-center.md` for the H2H request contract, progress
+and recovery limits. Use the native `h2h_control` tool in OMP or OpenCode;
+its shared runtime (`runtime/`) owns registry mutations and process control.
+If the tool or a required capability is unavailable, WAIT with the missing
+prerequisite; never replace it with shell-launched harnesses, terminal
+scraping or Herdr message passing.
+
+Before launch, freeze and obtain approval for: the plan graph and required
+evidence contracts; each plan's scope and approved revision; exact
+worktrees/branches, coordinator harness and any explicit model choice;
+coordinator concurrency, native-worker limits and shared resources; named
+permitted lifecycle/git/tool actions per plan. Launching a coordinator does
+not authorize commit, push, PR, merge, rebase, deployment, production
+changes or destructive cleanup beyond what that gate enumerates.
+
+For every ready plan:
+
+1. Validate approved revision, predecessor evidence, conflicts/resources,
+   concurrency and authorization. Worktree separation alone does not make
+   shared contracts, lockfiles or migrations safe to run together. Prepare
+   the exact approved worktree first; a missing worktree blocks launch.
+2. Persist reservation and launch intent before starting a process. Require
+   real runtime/session identity and exact plan/revision/attempt ACK before
+   execution. A locally generated request ID is not a harness session ID.
+3. Dispatch only that plan's `/orchestrate` brief. OMP→OMP, OMP→OpenCode,
+   OpenCode→OMP and OpenCode→OpenCode use the same H2H core over ACP.
+4. Supervise via H2H status/wait and semantic progress. Each coordinator
+   dispatches, joins and resumes its own lanes; the center never becomes
+   their lane-level orchestrator.
+5. Inspect the report and evidence for the current approved revision and
+   record `verify` before unblocking dependents. An ended ACP turn, process
+   exit, parked lane or cached DONE is not proof.
+
+The center writes only its own external registry (`.centers/<repo-id>/`)
+and aggregate report; it sends findings through H2H instead of editing a
+running child plan. Independent plans continue when another blocks;
+dependent plans stay WAIT until their required evidence is verified.
+
+**Progress.** Keep coordinator lifecycle, plan state and observation
+freshness separate. ACP activity is not durable progress; use coordinator
+artifacts and validated reports. Unknown values stay unknown. Report only
+meaningful changes (phase/wave, blockers, pending permission, failed checks,
+verified completion), with observation age for quiet long tools.
+
+**Findings.** A failed check/review/CI/smoke adds findings to the existing
+owning plan, which replans from its planning step while keeping completed
+steps, merged work and counters. Cross-plan conflicts, changed
+acceptance/authorization and ambiguous ownership go to the center; replan
+only affected outcomes, with renewed approval where required. A change to
+the goal's output or acceptance is a goal Revise (back to REVIEW), not a
+center decision.
+
+**Recovery and stopping.**
+- One live coordinator owns a repository+plan across all centers; repeated
+  requests return recorded outcomes, not duplicate launches.
+- A timeout, lost ACK, disconnected pipe or stale heartbeat is an unknown
+  outcome: keep ownership/resources reserved and reconcile actual state.
+- Loading stored history is not reattaching a live process; never guess with
+  latest-session/--continue or adopt a running session by loading it.
+- Cancel stops only the recorded turn; stop requires proven shutdown.
+  Unknown shutdown stays RECONCILING.
+- Never kill processes by harness name, delete live worktrees or reset
+  registry files to recover. ACP is not an OS sandbox.
+
 ## Standing guardrails (every loop)
 
 - Main-session guard: see § Main-session guard — writes only `$PLAN_DIR/**`,
@@ -486,7 +574,7 @@ it before closing a wave.
   before every commit; a hit stops the lane and is reported).
 - Git guardrails before any git mutation (single trunk — the
   `git-workflow` skill). Branch → PR → merge, never commit on `main`.
-  Invoking `/goal` or `/orchestrate` covers close-out only for the
+  Invoking `/orchestrate` covers close-out only for the
   lifecycle enumerated at the execution gate and approved there. After
   isolate, every code mutation (edit, gate, commit) runs inside the
   assigned worktree — never in the control checkout. The coordinator

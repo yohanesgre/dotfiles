@@ -108,7 +108,7 @@ in
   # never consulted. opencodeSyncPlugins copies it from dotfiles on every
   # switch, preserving node_modules across recopies.
   home.activation.opencodeSyncPlugins =
-    lib.hm.dag.entryAfter [ "writeBoundary" "goalH2HDependencies" ]
+    lib.hm.dag.entryAfter [ "writeBoundary" "orchestrationH2HDependencies" ]
       ''
         BUN_BIN="$HOME/.bun/bin/bun"
         if [ ! -x "$BUN_BIN" ]; then BUN_BIN="${pkgs.bun}/bin/bun"; fi

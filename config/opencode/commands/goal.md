@@ -1,9 +1,9 @@
 ---
-description: Plan a goal with design-thinking; coordinate one plan inline or supervise multiple plan harnesses through H2H
+description: Turn a vague intent into a reviewable goal doc (intake, design graph, typed acceptance); stops at your approval
 ---
 
-Load `goal` and follow its intake, design-thinking, planning and approval workflow. Planning-only requests stop before execution. One plan may hand off inline to `orchestration`; multiple concurrent plans keep this session as command center and use `h2h_control` to dispatch one separate coordinator harness per ready plan.
+Load `goal` and follow it exactly: intake contract, grilling when information is short, duplicate check, design graph, typed acceptance, then REVIEW. Goal work ends when the user approves; it never plans, opens plans or executes. Every state change goes through the `goal` CLI.
 
-Each coordinator runs `/orchestrate` with native lane subagents. Do not launch a harness per lane, recursively invoke `/goal` in children, or implement several plans through this center's own mutation workers. Preserve per-plan ownership, explicit lifecycle/git approvals, external tracking and same-plan findings/replanning. Verify child reports and goal acceptance; an ACP turn finishing does not mean a plan is DONE. Unknown ownership/shutdown blocks replacement.
+After approval, plans are authored with `work-plans` (each `plan.md` carries `goal: <goal>`), and execution is the user's call: the default work-plans flow, or explicit `/orchestrate`. The verdict comes only from `goal verify`, which the last linked plan's close starts.
 
 Goal: $ARGUMENTS

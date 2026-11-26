@@ -46,9 +46,10 @@ implementation code stay in the repository; runtime plans do not.
 
 One coordinator (one harness instance) owns one executing plan and writes only
 its own `$PLAN_DIR`. A second concurrent plan needs its own coordinator; no
-cross-plan runtime writers or shared ownership. An explicitly selected `/goal`
-command center may plan unowned outcomes and supervise their separate
-coordinators, but does not become their implementation owner. This does not
+cross-plan runtime writers or shared ownership. An explicitly selected
+orchestration command center (`/orchestrate` with several approved plans)
+supervises their separate coordinators but never becomes their
+implementation owner. This does not
 change standalone work-plans execution. The shared `TIMELINE.md` is never
 rewritten by a coordinator — append one event at a time through the helper:
 
@@ -109,8 +110,8 @@ every plan.
 
 Do not offer an orchestration menu, dispatch implementation lanes, start extra
 harness sessions or panes, or load `orchestration` by default. Use it only when
-the user explicitly requests orchestration or invokes its dedicated flow
-(`/orchestrate` or `/goal`).
+the user explicitly requests orchestration or invokes `/orchestrate`. A goal
+(`/goal`) never opts its plans into orchestration.
 Task count, risk, and independent steps do not opt a plan into orchestration.
 
 This skill owns the plan lifecycle and tracking artifacts; `writing-plans` can

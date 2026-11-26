@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstat, realpath } from 'node:fs/promises';
+import { lstat, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -16,7 +16,7 @@ const exec = promisify(execFile);
 const resolver = fileURLToPath(new URL('../../work-plans/scripts/plan-root.sh', import.meta.url));
 const orchestrationSkill = fileURLToPath(new URL('../../orchestration/SKILL.md', import.meta.url));
 const actions: Record<string, true> = {
-  create_goal: true, revise_goal: true, complete_goal: true, status: true,
+  create_goal: true, revise_goal: true, close_center: true, status: true,
   start: true, send: true, permission: true, cancel: true, stop: true,
   reconcile: true, wait: true, verify: true, reopen_plan: true,
 };
@@ -116,6 +116,62 @@ async function centerFor(host: HostIdentity, goal_id: string): Promise<CenterCon
   return center;
 }
 
+const GOAL_STATES_ALLOWED = ['APPROVED', 'IN_PROGRESS'];
+
+/**
+ * Run `${GOAL_BIN:-goal} status <slug> --json` against the plan root. The
+ * binary is resolved per call so tests can inject a stub through GOAL_BIN.
+ * The center only ever reads goal state; it never writes it.
+ */
+async function goalStatus(plan_root: string, goal_id: string): Promise<Record<string, unknown>> {
+  const bin = process.env.GOAL_BIN || 'goal';
+  let stdout: string;
+  try {
+    ({ stdout } = await exec(bin, ['status', goal_id, '--json'], { env: { ...process.env, GOAL_PLAN_ROOT: plan_root }, maxBuffer: 1024 * 1024 }));
+  } catch (error) {
+    const failure = error as { code?: unknown; stderr?: unknown; stdout?: unknown };
+    if (failure.code === 'ENOENT') throw new Error(`The goal CLI (${bin}) is not installed or not on PATH; the command center needs it to read goal ${goal_id}`);
+    const detail = String(failure.stderr || failure.stdout || '').trim();
+    throw new Error(`goal status ${goal_id} failed: ${detail || (error instanceof Error ? error.message : 'unknown error')}`);
+  }
+  let parsed: unknown;
+  try { parsed = JSON.parse(stdout); } catch { throw new Error(`goal status ${goal_id} did not return JSON`); }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(`goal status ${goal_id} returned an unexpected shape`);
+  return parsed as Record<string, unknown>;
+}
+
+async function requireOpenGoal(plan_root: string, goal_id: string): Promise<Record<string, unknown>> {
+  const status = await goalStatus(plan_root, goal_id);
+  if (typeof status.state !== 'string' || !GOAL_STATES_ALLOWED.includes(status.state)) {
+    throw new Error(`goal ${goal_id} is in state ${String(status.state)}; a command center needs it APPROVED or IN_PROGRESS`);
+  }
+  return status;
+}
+
+/** A plan the center reserves or launches must carry `goal: <goal_id>` in plan.md, so plan open/close go through plan-event.sh and the goal hooks. */
+async function assertPlanServesGoal(plan_root: string, plan_id: string, goal_id: string): Promise<void> {
+  const path = join(plan_root, plan_id, 'plan.md');
+  let text: string;
+  try {
+    if ((await lstat(path)).isSymbolicLink()) throw new Error('plan.md must not be a symlink');
+    text = await readFile(path, 'utf8');
+  } catch (error) {
+    throw new Error(`plan ${plan_id} must have a readable plan.md carrying \`goal: ${goal_id}\`${error instanceof Error ? ` (${error.message})` : ''}`);
+  }
+  const line = text.split(/\r?\n/).find(item => /^goal:/.test(item));
+  const slug = line?.replace(/^goal:\s*/, '').replace(/\s*#.*$/, '').trim() ?? '';
+  if (slug !== goal_id) throw new Error(`plan ${plan_id} must carry \`goal: ${goal_id}\` in plan.md (found ${slug ? `\`goal: ${slug}\`` : 'no goal: line'})`);
+}
+
+async function assertSpecPlansServeGoal(plan_root: string, goal_id: string, spec: unknown): Promise<void> {
+  const plans = (spec as { plans?: unknown }).plans;
+  if (!Array.isArray(plans)) return;
+  for (const plan of plans) {
+    const id = (plan as { plan_id?: unknown } | null)?.plan_id;
+    if (typeof id === 'string' && /^[a-z0-9][a-z0-9-]{0,127}$/.test(id)) await assertPlanServesGoal(plan_root, id, goal_id);
+  }
+}
+
 function payloadFields(payload: Record<string, unknown>, allowed: string[]): void {
   for (const key of Object.keys(payload)) if (!allowed.includes(key)) throw new Error(`Unexpected payload field: ${key}`);
 }
@@ -192,6 +248,7 @@ async function startPlan(center: CenterContext, request: ControlRequest, options
   payloadFields(request.payload, []);
   if (!request.request_id) throw new Error('start requires request_id');
   const plan = planFor(center, request.plan_id);
+  await assertPlanServesGoal(center.store.plan_root, plan.plan_id, request.goal_id);
   if (!plan.worktree || !isAbsolute(plan.worktree) || !plan.lifecycle_permissions.includes('stop')) throw new Error('Prepare an absolute approved worktree and explicitly authorize both launch and stop before starting');
   const cwd = await realpath(plan.worktree);
   const roots = await Promise.all([cwd, center.store.repo_root].map(directory => exec('git', ['-C', directory, 'rev-parse', '--path-format=absolute', '--git-common-dir'])));
@@ -324,6 +381,8 @@ export async function handleControl(input: unknown, host: HostIdentity, options:
   if (request.action === 'create_goal') {
     payloadFields(request.payload, ['spec']);
     if (!request.payload.spec || typeof request.payload.spec !== 'object' || Array.isArray(request.payload.spec)) throw new Error('Goal mutation requires payload.spec');
+    await requireOpenGoal(center.store.plan_root, request.goal_id);
+    await assertSpecPlansServeGoal(center.store.plan_root, request.goal_id, request.payload.spec);
     return center.store.createGoal(request.payload.spec as GoalSpec);
   }
   if (!center.store.exists()) return { exists: false, goal_id: request.goal_id };
@@ -336,6 +395,7 @@ export async function handleControl(input: unknown, host: HostIdentity, options:
   if (request.action === 'revise_goal') {
     payloadFields(request.payload, ['spec']);
     if (!request.payload.spec || typeof request.payload.spec !== 'object' || Array.isArray(request.payload.spec)) throw new Error('Goal revision requires payload.spec');
+    await assertSpecPlansServeGoal(center.store.plan_root, request.goal_id, request.payload.spec);
     return center.store.reviseGoal(request.payload.spec as GoalSpec);
   }
   if (request.action === 'status') {
@@ -343,11 +403,16 @@ export async function handleControl(input: unknown, host: HostIdentity, options:
     if (request.payload.review_permissions !== undefined && typeof request.payload.review_permissions !== 'boolean') throw new Error('review_permissions must be boolean');
     return observedStatus(center, request.payload.review_permissions === true);
   }
-  if (request.action === 'complete_goal') {
+  if (request.action === 'close_center') {
     payloadFields(request.payload, ['approval_revision', 'evidence']);
-    if (typeof request.payload.approval_revision !== 'string' || !Array.isArray(request.payload.evidence)) throw new Error('complete_goal requires approval_revision and evidence');
+    if (typeof request.payload.approval_revision !== 'string' || !Array.isArray(request.payload.evidence)) throw new Error('close_center requires approval_revision and evidence');
     await center.observer.refreshAll({ force: true });
-    return center.store.completeGoal({ approval_revision: request.payload.approval_revision, evidence: request.payload.evidence as string[] });
+    // Same precondition as before: every required plan verified and released. The center only records itself closed.
+    const closed = center.store.completeGoal({ approval_revision: request.payload.approval_revision, evidence: request.payload.evidence as string[] });
+    // Informational read only. The goal verdict comes from the goal CLI's auto-verify when the last linked plan closes.
+    let goal: unknown;
+    try { goal = await goalStatus(center.store.plan_root, request.goal_id); } catch (error) { goal = { unavailable: error instanceof Error ? error.message : String(error) }; }
+    return { center_closed: true, ...closed, goal_status: goal };
   }
   if (request.action === 'wait') {
     payloadFields(request.payload, ['timeout_ms']);

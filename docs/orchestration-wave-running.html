@@ -241,7 +241,7 @@
       <li><div class="st">Next wave or finish</div>
         <div class="note">Either the next wave, or close-out: <code>report.md</code>, <code>plan-check.sh</code>, <code>status.md</code> DONE/FAILED, <code>runlog.sh plan</code>, <code>mem_save</code>. Three iterations without progress is WAIT; five is FAILED. <code>SKILL.md:403-457</code></div></li>
       <li><div class="st"><span class="tag">multi-plan only</span> center verifies and stops</div>
-        <div class="note"><code>verify</code> needs an observed DONE and the canonical <code>report.md</code>; then <code>stop</code> and <code>complete_goal</code>. <code>runtime/coordinator-state.ts:4870-4885</code></div></li>
+        <div class="note"><code>verify</code> needs an observed DONE and the canonical <code>report.md</code>; then <code>stop</code> and <code>close_center</code> (the goal verdict comes only from the goal CLI). <code>runtime/coordinator-state.ts:4870-4885</code></div></li>
     </ol>
   </section>
 
@@ -261,7 +261,7 @@
         <li><b><code>plan.md</code></b> lane-attempt sections, <code>iter:</code> and <code>next_action:</code> are the recovery truth.</li>
         <li><b><code>lanes/&lt;lane&gt;.md</code></b> 3-line heartbeat per lane; <b><code>TIMELINE.md</code></b> append-only events under flock.</li>
         <li><b>Worktrees and branches</b> stay until the plan is DONE or FAILED.</li>
-        <li><b>Multi-plan:</b> the goal registry keeps <code>goal.json</code> and <code>events.jsonl</code>; unknown coordinator state goes to RECONCILING, not a guess.</li>
+        <li><b>Multi-plan:</b> the center registry keeps <code>goal.json</code> and <code>events.jsonl</code>; unknown coordinator state goes to RECONCILING, not a guess.</li>
       </ul>
     </section>
   </div>
@@ -281,7 +281,7 @@
   <footer>
     Static snapshot — 2026-11-25, rebuilt after native lanes replaced pane-based lanes (commit <code>1004638</code>).
     Sources: <code>config/skills/orchestration/SKILL.md</code>, <code>references/{native-dispatch,lane-dispatch,crumb-execution,edge-cases}.md</code>,
-    <code>config/skills/goal/runtime/command-center.ts</code>, <code>config/skills/work-plans/SKILL.md</code>.
+    <code>config/skills/orchestration/runtime/command-center.ts</code>, <code>config/skills/work-plans/SKILL.md</code>.
   </footer>
 </div>
 </body>

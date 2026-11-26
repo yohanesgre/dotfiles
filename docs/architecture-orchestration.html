@@ -85,7 +85,7 @@
   <header>
     <div class="kicker">Architecture Map</div>
     <h1>Orchestration</h1>
-    <p class="sub">How <code>/goal</code> and <code>/orchestrate</code> turn a frozen plan into merged PRs: an optional command center, one coordinator per plan, native subagent lanes in their own worktrees.</p>
+    <p class="sub">How <code>/orchestrate</code> turns frozen plans into merged PRs: an optional command center, one coordinator per plan, native subagent lanes in their own worktrees.</p>
     <div class="chips"><span class="chip"><b>14</b> nodes</span><span class="chip">lanes = <b>native subagents</b></span><span class="chip">hosts: <b>omp · opencode</b></span><span class="chip">selftests <b>16/16</b></span><span class="chip">runtime tests <b>114/114</b> + 2 smokes</span><span class="chip">H2H: <b>pins current</b></span></div>
   </header>
 <nav class="nav" aria-label="Orchestration maps">
@@ -131,16 +131,16 @@
 <text class="elabel" transform="translate(18,857) rotate(-90)" text-anchor="middle">observes plan files every 5 s</text>
 <g class="n boot" transform="translate(60,40)">
 <rect width="340" height="88" rx="12"/>
-<text class="t" x="20" y="28">/goal</text>
-<text class="s" x="20" y="50">intake → design → one or more plans</text>
-<text class="s" x="20" y="72">commands/goal.md · omp: /skill:goal hook</text>
+<text class="t" x="20" y="28">/orchestrate</text>
+<text class="s" x="20" y="50">approved plans: 1 inline · N → center</text>
+<text class="s" x="20" y="72">commands/orchestrate.md</text>
 </g>
 <g class="n svc" transform="translate(60,210)">
 <rect width="340" height="110" rx="12"/>
-<text class="t" x="20" y="28">goal skill (command center)</text>
-<text class="s" x="20" y="50">outcomes, plans, approval, verify</text>
+<text class="t" x="20" y="28">command center (orchestration)</text>
+<text class="s" x="20" y="50">plans, approval, release; verdict: goal CLI</text>
 <text class="s" x="20" y="72">1 plan → inline · N plans → H2H</text>
-<text class="s" x="20" y="94">goal/SKILL.md:20-41, 95-106</text>
+<text class="s" x="20" y="94">orchestration/SKILL.md:470</text>
 </g>
 <g class="n tool" transform="translate(60,380)">
 <rect width="340" height="110" rx="12"/>
@@ -154,12 +154,12 @@
 <text class="t" x="20" y="28">command-center runtime</text>
 <text class="s" x="20" y="50">13 actions: start · send · wait · verify</text>
 <text class="s" x="20" y="72">one coordinator harness per plan</text>
-<text class="s" x="20" y="94">goal/runtime/command-center.ts:17-21</text>
+<text class="s" x="20" y="94">orchestration/runtime/command-center.ts:17-21</text>
 </g>
 <g class="n cfg" transform="translate(60,720)">
 <rect width="340" height="110" rx="12"/>
-<text class="t" x="20" y="28">goal registry</text>
-<text class="s" x="20" y="50">.goals/&lt;repo&gt;/&lt;goal&gt;/goal.json</text>
+<text class="t" x="20" y="28">center registry</text>
+<text class="s" x="20" y="50">.centers/&lt;repo&gt;/&lt;goal&gt;/goal.json</text>
 <text class="s" x="20" y="72">events.jsonl · ownership.json + .lock</text>
 <text class="s" x="20" y="94">runtime/coordinator-state.ts:5-14</text>
 </g>
@@ -246,12 +246,12 @@
     <h2><span class="dot" style="background:var(--a)"></span>Two ways in</h2>
     <ol class="steps">
       <li>
-        <div class="st"><span class="tag">one plan</span> <code>/goal</code> or <code>/orchestrate</code></div>
-        <div class="note">The current session is the coordinator. It loads the orchestration skill and runs the plan inline; no second harness starts. <code>goal/SKILL.md:26-27, 95-97</code></div>
+        <div class="st"><span class="tag">one plan</span> <code>/orchestrate</code></div>
+        <div class="note">The current session is the coordinator. It loads the orchestration skill and runs the plan inline; no second harness starts. <code>orchestration/SKILL.md:470-474</code></div>
       </li>
       <li>
-        <div class="st"><span class="tag">several plans</span> <code>/goal</code> → command center</div>
-        <div class="note">The session becomes the command center. Through <code>h2h_control</code> it reserves each plan in the goal registry, starts one coordinator harness per plan over ACP, waits for a no-work ACK, then <code>send</code>s the <code>/orchestrate</code> assignment. <code>runtime/command-center.ts:195-299, 425-468</code></div>
+        <div class="st"><span class="tag">several plans</span> <code>/orchestrate</code> → command center</div>
+        <div class="note">The session becomes the command center. Through <code>h2h_control</code> it reserves each plan in the center registry (the plan's <code>plan.md</code> must carry <code>goal: &lt;slug&gt;</code>; <code>create_goal</code> checks the goal is APPROVED or IN_PROGRESS via the goal CLI), starts one coordinator harness per plan over ACP, waits for a no-work ACK, then <code>send</code>s the <code>/orchestrate</code> assignment. <code>runtime/command-center.ts:195-299, 425-468</code></div>
       </li>
       <li>
         <div class="st">Coordinators run the loop</div>
@@ -259,7 +259,7 @@
       </li>
       <li>
         <div class="st">The center watches, verifies, stops</div>
-        <div class="note">The progress observer reads the plan files every 5 s and never writes. <code>verify</code> needs an observed DONE and the canonical <code>report.md</code>; then <code>stop</code> and <code>complete_goal</code>. <code>runtime/progress.ts:4-12</code>, <code>coordinator-state.ts:4870-4885</code></div>
+        <div class="note">The progress observer reads the plan files every 5 s and never writes. <code>verify</code> needs an observed DONE and the canonical <code>report.md</code>; then <code>stop</code> and <code>close_center</code> (the goal verdict comes only from the goal CLI). <code>runtime/progress.ts:4-12</code>, <code>coordinator-state.ts:4870-4885</code></div>
       </li>
     </ol>
   </section>
@@ -298,7 +298,7 @@
         <div class="card"><h3><b>runlog.sh · run-report.sh</b> <span class="who">see the Run logging map</span></h3>
           <p>One JSON line per lane, plan and fix; a markdown report for diagnosis.</p></div>
         <div class="card"><h3><b>Deployment</b> <span class="who">Home Manager</span></h3>
-          <p><code>goalH2HDependencies</code> installs the runtime's pinned deps with <code>bun install --frozen-lockfile</code>; opencode copies the binding plugin, omp copies its extension. <code>home/modules/skills/default.nix</code>, <code>home/modules/opencode/default.nix</code></p></div>
+          <p><code>orchestrationH2HDependencies</code> installs the runtime's pinned deps with <code>bun install --frozen-lockfile</code>; opencode copies the binding plugin, omp copies its extension. <code>home/modules/skills/default.nix</code>, <code>home/modules/opencode/default.nix</code></p></div>
       </div>
     </section>
     <section>
@@ -308,7 +308,7 @@
           <ul><li>Snapshot/check/rollback on temp repos.</li></ul></div>
         <div class="card"><h3><b>7/7 passing</b> <span class="who">selftest-logging.sh</span></h3>
           <ul><li>runlog.sh and run-report.sh on a temp log.</li></ul></div>
-        <div class="card"><h3><b>114/114 passing</b> <span class="who">goal runtime: all 8 test files</span></h3>
+        <div class="card"><h3><b>114/114 passing</b> <span class="who">orchestration runtime: all 8 test files</span></h3>
           <ul><li>acp-client, command-center, control-message, coordinator-state, launch-profiles, ownership-race, progress, systemd-lifecycle (2026-11-26).</li><li>Real ACP smokes pass: omp 19.2.0 on its default model, opencode 2.4.1 with <code>GOAL_ACP_MODEL=opencode/deepseek-v4.1-flash-free</code>.</li></ul></div>
         <div class="card"><h3><b>4 selftests, not run</b> <span class="who">work-plans</span></h3>
           <ul><li>plan-check, plan-event, plan-root, migrate-status.</li></ul></div>
@@ -332,13 +332,13 @@
       <div class="card"><h3><b>6 · Stale paths in the skill text</b> <span class="sev soft">docs</span></h3>
         <p><code>orchestration/SKILL.md:94</code> points at <code>scripts/plan-root.sh</code>, which lives in work-plans. SKILL.md is 499 lines against its 500-line cap.</p></div>
       <div class="card"><h3><b>7 · Claude Code is not a host</b> <span class="sev soft">scope</span></h3>
-        <p>The skills are mirrored into <code>~/.claude/skills</code>, but there is no <code>h2h_control</code> tool there, so multi-plan <code>/goal</code> hits WAIT. Inline orchestration with Claude Code's own subagents is unverified.</p></div>
+        <p>The skills are mirrored into <code>~/.claude/skills</code>, but there is no <code>h2h_control</code> tool there, so multi-plan <code>/orchestrate</code> hits WAIT. Inline orchestration with Claude Code's own subagents is unverified.</p></div>
     </div>
   </section>
 
   <footer>
     Static snapshot — 2026-11-25, rebuilt after native lanes replaced pane-based lanes (commit <code>1004638</code>, 2026-10-23).
-    Sources: <code>config/skills/orchestration/</code>, <code>config/skills/goal/</code> (incl. <code>runtime/</code>), <code>config/skills/work-plans/</code>,
+    Sources: <code>config/skills/orchestration/</code>, <code>config/skills/orchestration/runtime/</code>, <code>config/skills/goal/</code>, <code>config/skills/work-plans/</code>,
     <code>config/opencode/commands/</code>, <code>config/opencode/plugins/goal-coordinators.ts</code>, <code>config/omp/extensions/goal-coordinators.ts</code>.
     Re-run the analysis after structural changes.
   </footer>

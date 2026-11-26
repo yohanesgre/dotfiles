@@ -89,4 +89,4 @@ status/
 .worktrees/
 
 # shared H2H runtime dependencies
-config/skills/goal/runtime/node_modules/
+config/skills/orchestration/runtime/node_modules/

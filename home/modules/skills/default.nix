@@ -49,37 +49,37 @@ in
     done
   '';
 
-  home.activation.goalH2HDependencies =
+  home.activation.orchestrationH2HDependencies =
     lib.hm.dag.entryAfter [ "writeBoundary" "skillsLinks" "upstreamInstall" ]
       ''
         # Warn and skip, never `exit`: activation snippets share one script, so
         # exiting here would abort the whole switch, not just this step.
-        SRC="$HOME/projects/dotfiles/config/skills/goal/runtime"
+        SRC="$HOME/projects/dotfiles/config/skills/orchestration/runtime"
         BUN_BIN="$HOME/.bun/bin/bun"
-        EFFECTIVE="$HOME/.agents/skills/goal/runtime"
-        goal_skip=""
+        EFFECTIVE="$HOME/.agents/skills/orchestration/runtime"
+        h2h_skip=""
         for required in package.json bun.lock command-center.ts; do
           if [ ! -f "$SRC/$required" ]; then
-            goal_skip="required runtime source is missing: $SRC/$required"
+            h2h_skip="required runtime source is missing: $SRC/$required"
             break
           fi
         done
-        if [ -z "$goal_skip" ]; then
+        if [ -z "$h2h_skip" ]; then
           if ! EFFECTIVE_REAL=$(${pkgs.coreutils}/bin/realpath -e "$EFFECTIVE" 2>/dev/null); then
-            goal_skip="installed runtime is missing: $EFFECTIVE"
+            h2h_skip="installed runtime is missing: $EFFECTIVE"
           elif [ "$EFFECTIVE_REAL" != "$(${pkgs.coreutils}/bin/realpath -e "$SRC")" ]; then
-            goal_skip="installed runtime $EFFECTIVE_REAL differs from intended source $SRC; preserved skill directories were not overwritten"
+            h2h_skip="installed runtime $EFFECTIVE_REAL differs from intended source $SRC; preserved skill directories were not overwritten"
           elif [ ! -x "$BUN_BIN" ]; then
-            goal_skip="bun is required to install pinned runtime dependencies"
+            h2h_skip="bun is required to install pinned runtime dependencies"
           fi
         fi
-        if [ -n "$goal_skip" ]; then
-          echo "goal H2H: $goal_skip — skipping (continuing)" >&2
+        if [ -n "$h2h_skip" ]; then
+          echo "orchestration H2H: $h2h_skip — skipping (continuing)" >&2
         else
           (cd "$SRC" && "$BUN_BIN" install --frozen-lockfile --ignore-scripts) \
-            || echo "goal H2H: bun install failed (continuing)" >&2
+            || echo "orchestration H2H: bun install failed (continuing)" >&2
         fi
-        unset goal_skip EFFECTIVE_REAL
+        unset h2h_skip EFFECTIVE_REAL
       '';
 
   # goal CLI (config/skills/goal/tool): the only writer of a goal's state.
