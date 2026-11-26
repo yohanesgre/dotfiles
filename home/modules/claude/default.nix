@@ -140,8 +140,10 @@ in
       fi
     fi
 
-    # claude:// links (sign-in callbacks, "open in app"): the desktop entry
-    # exists by now (writeBoundary ran earlier), so register it here.
+    # claude:// links (sign-in callbacks, "open in app"): xdg-mime only writes
+    # ~/.config/mimeapps.list, which needs the entry's ID and not its file, so
+    # this can run before linkGeneration links the entry. The type index that
+    # OpenURI reads is handled by claudeMimeCache below.
     if [ -x "$desktop_root/current/usr/lib/claude-desktop/claude-desktop" ] \
        && [ -x "${pkgs.xdg-utils}/bin/xdg-mime" ]; then
       ${pkgs.xdg-utils}/bin/xdg-mime default com.anthropic.Claude.desktop \
@@ -190,6 +192,26 @@ in
   '';
 
   # claude:// links are registered by claudeInstall after the payload lands.
+  # mimeapps.list alone is not enough: Chrome hands external schemes to
+  # xdg-desktop-portal's OpenURI, whose GTK backend resolves them through
+  # GIO's type index (~/.local/share/applications/mimeinfo.cache), and an
+  # entry missing from that index makes the handoff fail in a "No apps
+  # installed that can open claude://…" chooser even though xdg-mime reports
+  # the right default. The index only learns about the desktop entry above
+  # once the file is linked, so it is rebuilt after linkGeneration.
+  home.activation.claudeMimeCache = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    set -u
+    APPS="$HOME/.local/share/applications"
+    if [ -d "$APPS" ]; then
+      ${pkgs.desktop-file-utils}/bin/update-desktop-database "$APPS" || true
+      grep -q '^x-scheme-handler/claude=' "$APPS/mimeinfo.cache" 2>/dev/null \
+        && echo "claudeMimeCache: claude:// registered" \
+        || echo "claudeMimeCache: claude:// still missing from $APPS/mimeinfo.cache" >&2
+    fi
+
+    # never block switch
+    true
+  '';
 
   # ringle (2026-11-24): personal memory service MCP + vault instructions.
   # ~/.claude.json is app state Claude Code rewrites itself, so it is never
