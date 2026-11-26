@@ -167,7 +167,7 @@ type. `goal check` rejects a criterion without one.
 |------|-------|
 | `cmd` | a command that exits 0 (see exit codes under Verifying) |
 | `artifact` | a path exists with the expected shape or status |
-| `plan` | a linked plan's `report.md` says `state: DONE` and the plan is merged |
+| `plan` | a linked plan closed with `state: DONE` (closing a goal plan already required its merge); a fallback for criteria with no direct `cmd` or `artifact` check |
 | `human` | the user confirms, recorded with date and revision |
 
 Anything subjective is `human`; the agent never marks it PASS for the user.

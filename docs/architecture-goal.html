@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Goal — Architecture Map</title>
+<style>
+  :root{
+    --bg:#0a0e14; --panel:#101826; --panel2:#0c121c; --line:#1e2a3a;
+    --text:#e8eef6; --muted:#8fa0b5; --faint:#5b6b80;
+    --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
+    --a:#f2b344; --b:#a78bfa; --c:#38bdf8; --d:#2dd4bf; --e:#4ade80; --f:#f472b6;
+    --g:#94a3b8; --h:#60a5fa; --danger:#f87171;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;color:var(--text);font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:radial-gradient(1100px 480px at 12% -8%, rgba(56,189,248,.10), transparent 60%),
+               radial-gradient(900px 460px at 92% -4%, rgba(167,139,250,.10), transparent 60%), var(--bg);}
+  .wrap{max-width:1340px;margin:0 auto;padding:44px 28px 90px}
+  code,.mono{font-family:var(--mono);font-size:.86em;color:#cfe0f2}
+  h1{font-size:34px;letter-spacing:-.02em;margin:6px 0}
+  h2{font-size:19px;margin:0 0 14px;display:flex;align-items:center;gap:10px}
+  h2 .dot{width:9px;height:9px;border-radius:50%;background:var(--c)}
+  .kicker{font:600 11.5px/1 var(--mono);letter-spacing:.22em;text-transform:uppercase;color:var(--c)}
+  .sub{color:var(--muted);font-size:15.5px;margin:0 0 22px}
+  .hint{color:var(--faint);font-size:12.5px;margin:-6px 0 16px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:34px}
+  .chip{font:12px/1 var(--mono);color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:7px 12px}
+  .chip b{color:var(--text);font-weight:600}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:18px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:900px){.grid2{grid-template-columns:1fr}}
+  .graph{width:100%;height:auto;display:block;border-radius:12px;background:var(--panel2);border:1px solid var(--line)}
+  .legend{display:flex;flex-wrap:wrap;gap:14px 20px;margin-top:16px;font-size:12.5px;color:var(--muted)}
+  .legend span{display:inline-flex;align-items:center;gap:7px}
+  .legend i{width:10px;height:10px;border-radius:3px}
+  .swatch{width:26px;height:0;border-top:2px solid #7c8ea6}
+  .swatch.dash{border-top-style:dashed}
+  .n rect{fill:var(--g);stroke:var(--g);fill-opacity:.07;stroke-width:1.3}
+  .n .t{font:600 14px system-ui,-apple-system,"Segoe UI",sans-serif;fill:#f2f6fb}
+  .n .s{font:11px var(--mono);fill:var(--muted)}
+  .n.boot rect{fill:var(--a);stroke:var(--a)} .n.boot .t{fill:var(--a)}
+  .n.svc rect{fill:var(--c);stroke:var(--c)}   .n.svc .t{fill:var(--c)}
+  .n.cons rect{fill:var(--e);stroke:var(--e)}  .n.cons .t{fill:var(--e)}
+  .n.eng rect{fill:var(--b);stroke:var(--b)}   .n.eng .t{fill:var(--b)}
+  .n.cfg rect{fill:var(--d);stroke:var(--d)}   .n.cfg .t{fill:var(--d)}
+  .n.tool rect{fill:var(--g);stroke:var(--g)}  .n.tool .t{fill:var(--g)}
+  .n.test rect{fill:var(--h);stroke:var(--h)}  .n.test .t{fill:var(--h)}
+  .edge{fill:none;stroke:#7c8ea6;stroke-width:1.6}
+  .edge.dash{stroke-dasharray:6 5}
+  .elabel{font:11px var(--mono);fill:#a9bacd;paint-order:stroke;stroke:var(--panel2);stroke-width:4px;stroke-linejoin:round}
+  .steps{list-style:none;margin:0;padding:0;counter-reset:step}
+  .steps li{position:relative;padding:0 0 18px 46px;counter-increment:step}
+  .steps li::before{content:counter(step);position:absolute;left:0;top:1px;width:26px;height:26px;border-radius:8px;
+    background:rgba(242,179,68,.12);border:1px solid rgba(242,179,68,.5);color:var(--a);font:600 12px/25px var(--mono);text-align:center}
+  .steps li::after{content:"";position:absolute;left:13px;top:31px;bottom:2px;width:1px;background:var(--line)}
+  .steps li:last-child::after{display:none}
+  .steps .st{font-weight:600;font-size:14px}
+  .steps .note{color:var(--muted);font-size:13px;margin-top:2px}
+  .tag{display:inline-block;font:10.5px/1 var(--mono);padding:4px 7px;border-radius:6px;margin:0 6px 4px 0;
+    background:rgba(148,163,184,.10);border:1px solid rgba(148,163,184,.35);color:#b8c4d4}
+  .rulelist{margin:0;padding:0 0 0 18px;color:var(--muted);font-size:13.5px}
+  .rulelist li{margin:0 0 6px}
+  .rulelist b{color:var(--text)}
+  .cards{display:grid;gap:12px}
+  .card{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--g);border-radius:10px;padding:14px 16px}
+  .card h3{font-size:14px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .card h3 .who{font:10.5px var(--mono);color:var(--muted);font-weight:400}
+  .card p{color:var(--muted);font-size:13.5px;margin:0 0 8px}
+  .card ul{margin:0;padding-left:16px;color:var(--muted);font-size:13px}
+  .card.danger{border-left-color:var(--danger)}
+  .card.danger h3 b{color:var(--danger)}
+  .sev{font:10.5px/1 var(--mono);padding:4px 7px;border-radius:6px;white-space:nowrap}
+  .sev.warn{background:rgba(248,113,113,.10);border:1px solid rgba(248,113,113,.4);color:var(--danger)}
+  .sev.soft{background:rgba(148,163,184,.10);border:1px solid rgba(148,163,184,.35);color:#b8c4d4}
+  footer{color:var(--faint);font-size:12.5px;border-top:1px solid var(--line);margin-top:26px;padding-top:18px}
+
+  .nav{display:flex;flex-wrap:wrap;gap:8px;margin:-18px 0 26px;font-size:13px}
+  .nav a{color:var(--c);text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:5px 10px;background:var(--panel)}
+  .nav a[aria-current]{color:var(--text);border-color:var(--c)}
+  .n.opt rect{stroke-dasharray:6 5}
+  .kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;font-size:13.5px;color:var(--muted);margin:0}
+  .kv dt{font-family:var(--mono);font-size:12.5px;color:#cfe0f2}
+  .kv dd{margin:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="kicker">Architecture Map</div>
+    <h1>Goal</h1>
+    <p class="sub">How <code>/goal</code> turns a vague intent into a target you approve, and how the <code>goal</code> CLI later computes whether it was reached. Goal never plans or executes; it hands off at your approval and judges at the end.</p>
+    <div class="chips"><span class="chip"><b>8</b> states</span><span class="chip">writer: <b>goal CLI only</b></span><span class="chip">decide(): <b>Bend-proven</b></span><span class="chip">mutants <b>44/44</b> killed</span><span class="chip">tool tests <b>472</b> pass</span><span class="chip">storage: <b>local, never git</b></span></div>
+  </header>
+<nav class="nav" aria-label="Orchestration maps">
+  <a href="architecture-orchestration.html">Architecture</a>
+  <a href="orchestration-wave-running.html">A wave in flight</a>
+  <a href="architecture-orchestration-logging.html">Run logging</a>
+  <a href="architecture-goal.html" aria-current="page">Goal</a>
+</nav>
+
+  <section>
+    <h2><span class="dot"></span>From intent to verdict</h2>
+    <p class="hint">Top row is goal work and ends at APPROVED. Bottom row runs after your approval, owned by other skills; goal comes back only to compute the verdict.</p>
+    <svg class="graph" viewBox="0 0 1320 400" role="img" aria-label="Goal flow: intake, design graph, review, approval, then decide, plans, execute, plan-close and goal verify">
+<defs><pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1.3" cy="1.3" r="1.3" fill="#182234"/></pattern><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7c8ea6"/></marker></defs>
+<rect width="1320" height="400" fill="url(#dots)"/>
+<path class="edge" d="M250,105 H298" marker-end="url(#ah)"/>
+<path class="edge" d="M510,105 H558" marker-end="url(#ah)"/>
+<path class="edge" d="M770,105 H818" marker-end="url(#ah)"/>
+<path class="edge dash" d="M1030,105 H1078" marker-end="url(#ah)"/>
+<path class="edge" d="M925,160 V210 H145 V258" marker-end="url(#ah)"/>
+<path class="edge" d="M250,315 H298" marker-end="url(#ah)"/>
+<path class="edge" d="M510,315 H558" marker-end="url(#ah)"/>
+<path class="edge" d="M770,315 H818" marker-end="url(#ah)"/>
+<path class="edge" d="M1030,315 H1078" marker-end="url(#ah)"/>
+<path class="edge dash" d="M90,50 V22 H200 V48" marker-end="url(#ah)"/>
+<text class="elabel" x="145" y="16" text-anchor="middle">grill until the block is complete</text>
+<text class="elabel" x="1054" y="96" text-anchor="middle">state</text>
+<text class="elabel" x="535" y="204" text-anchor="middle">your approval hands off; nothing below is goal work</text>
+<g class="n boot" transform="translate(40,50)">
+<rect width="210" height="110" rx="12"/>
+<text class="t" x="16" y="28">/goal · intake</text>
+<text class="s" x="16" y="52">Input → Output</text>
+<text class="s" x="16" y="72">3 sources, grill on gaps</text>
+<text class="s" x="16" y="92">SKILL.md § Intake contract</text>
+</g>
+<g class="n svc" transform="translate(300,50)">
+<rect width="210" height="110" rx="12"/>
+<text class="t" x="16" y="28">design graph</text>
+<text class="s" x="16" y="52">seeds ADRs + PRD</text>
+<text class="s" x="16" y="72">typed acceptance</text>
+<text class="s" x="16" y="92">goal check</text>
+</g>
+<g class="n eng" transform="translate(560,50)">
+<rect width="210" height="110" rx="12"/>
+<text class="t" x="16" y="28">REVIEW</text>
+<text class="s" x="16" y="52">you approve (actor user)</text>
+<text class="s" x="16" y="72">acceptance_hash frozen</text>
+<text class="s" x="16" y="92">core/decide.ts:182</text>
+</g>
+<g class="n cons" transform="translate(820,50)">
+<rect width="210" height="110" rx="12"/>
+<text class="t" x="16" y="28">APPROVED</text>
+<text class="s" x="16" y="52">goal work ends here</text>
+<text class="s" x="16" y="72">snapshot if ringle: full</text>
+<text class="s" x="16" y="92">cli/app.ts</text>
+</g>
+<g class="n tool opt" transform="translate(1080,50)">
+<rect width="210" height="110" rx="12"/>
+<text class="t" x="16" y="28">ringle</text>
+<text class="s" x="16" y="52">goal entry per change</text>
+<text class="s" x="16" y="72">propose decisions on</text>
+<text class="s" x="16" y="92">close, if you agree</text>
+</g>
+<g class="n cfg" transform="translate(40,260)">
+<rect width="210" height="110" rx="12"/>
+<text class="t" x="16" y="28">decide</text>
+<text class="s" x="16" y="52">adr/NNNN-*.md · prd.md</text>
+<text class="s" x="16" y="72">goal stays APPROVED</text>
+<text class="s" x="16" y="92">output changes → Revise</text>
+</g>
+<g class="n cfg" transform="translate(300,260)">
+<rect width="210" height="110" rx="12"/>
+<text class="t" x="16" y="28">plans</text>
+<text class="s" x="16" y="52">plan.md goal: &lt;goal&gt;</text>
+<text class="s" x="16" y="72">plan-open → IN_PROGRESS</text>
+<text class="s" x="16" y="92">work-plans plan-event.sh</text>
+</g>
+<g class="n svc" transform="translate(560,260)">
+<rect width="210" height="110" rx="12"/>
+<text class="t" x="16" y="28">execute</text>
+<text class="s" x="16" y="52">work-plans or /orchestrate</text>
+<text class="s" x="16" y="72">1 plan inline · N → center</text>
+<text class="s" x="16" y="92">never sets the verdict</text>
+</g>
+<g class="n boot" transform="translate(820,260)">
+<rect width="210" height="110" rx="12"/>
+<text class="t" x="16" y="28">plan-close</text>
+<text class="s" x="16" y="52">DONE needs merged: &lt;sha&gt;</text>
+<text class="s" x="16" y="72">last plan → verify (bg)</text>
+<text class="s" x="16" y="92">cli/app.ts:505</text>
+</g>
+<g class="n cons" transform="translate(1080,260)">
+<rect width="210" height="110" rx="12"/>
+<text class="t" x="16" y="28">goal verify</text>
+<text class="s" x="16" y="52">SUCCEEDED | FAILED</text>
+<text class="s" x="16" y="72">per-goal lock, atomic</text>
+<text class="s" x="16" y="92">core/verify.ts:222</text>
+</g>
+</svg>
+    <div class="legend">
+      <span><i style="background:#f2b344"></i> entry / hook point</span>
+      <span><i style="background:#38bdf8"></i> agent work</span>
+      <span><i style="background:#a78bfa"></i> your gate</span>
+      <span><i style="background:#4ade80"></i> goal state outcome</span>
+      <span><i style="background:#2dd4bf"></i> files in the goal folder or plan root</span>
+      <span><span class="swatch"></span> leads to</span>
+      <span><span class="swatch dash"></span> loop or side record</span>
+    </div>
+  </section>
+
+  <div class="grid2">
+  <section>
+    <h2><span class="dot" style="background:var(--a)"></span>Intake contract</h2>
+    <ul class="rulelist">
+      <li><b>Both ends first.</b> <code>goal : Input → Output</code>. No design until the intake block is complete and you confirm it.</li>
+      <li><b>Three sources only.</b> The project directory, the harness config and you. Every claim is tagged <code>[user]</code>, <code>[path:line]</code>, <code>[config:&lt;name&gt;]</code> or <code>[assumption]</code>.</li>
+      <li><b>Grill, don't guess.</b> Search sources first, then one question at a time with a recommended answer. An assumption is allowed only when it cannot change the output.</li>
+      <li><b>No output yet?</b> <code>Output: undefined</code>, 2 or 3 candidates, you pick.</li>
+      <li><b>Duplicate check.</b> Ringle goal entries (personal projects) and the local <code>goals/</code> folder; on a match: reuse, extend or start apart on purpose.</li>
+      <li><b>You say, the tool reads.</b> The intake block holds what you said. Values the CLI reads (ringle mode, attempt limits) live only in the frontmatter, and <code>goal check</code> rejects them in the intake.</li>
+    </ul>
+  </section>
+  <section>
+    <h2><span class="dot" style="background:var(--d)"></span>The goal folder</h2>
+    <p class="hint"><code>$PLAN_ROOT/goals/&lt;goal&gt;/</code>, from work-plans' <code>plan-root.sh</code>: outside every repository. Never committed, never synced; one device per goal.</p>
+    <dl class="kv">
+      <dt>goal.md</dt><dd>frontmatter (state, revision, ringle, limits, acceptance_hash) and seven sections: Intake, Outcomes and acceptance, Open decisions, Requirements, Design graph, Links, Outcome</dd>
+      <dt>adr/ · prd.md</dt><dd>open decisions and requirements, written after approval by <code>architecture</code> and <code>write-spec</code></dd>
+      <dt>events.log</dt><dd>every state change, appended under the lock</dd>
+      <dt>findings.md</dt><dd>failed criteria routed to their owning plan</dd>
+      <dt>evidence/</dt><dd>check output, each cmd file headed with the repo HEAD</dd>
+      <dt>noticed.md</dt><dd>found beyond the output, not done</dd>
+      <dt>verify.log</dt><dd>output of the background verify</dd>
+    </dl>
+  </section>
+  </div>
+
+  <section>
+    <h2><span class="dot" style="background:var(--b)"></span>States and who moves them</h2>
+    <p class="hint">Every transition goes through <code>decide()</code>, compiled from <code>tool/spec/fsm.bend</code> only after <code>PROOF.bend</code> checks. Activation rebuilds it on each switch and keeps the old build if the proofs fail.</p>
+    <ol class="steps">
+      <li><div class="st"><span class="tag">INTAKE → DESIGN</span> you confirm the intake block</div><div class="note"><code>goal event &lt;goal&gt; ConfirmIntake --actor user</code></div></li>
+      <li><div class="st"><span class="tag">DESIGN → REVIEW</span> the structure passes</div><div class="note"><code>goal check</code>, then <code>StructureOk</code></div></li>
+      <li><div class="st"><span class="tag">REVIEW → APPROVED</span> you only</div><div class="note">an agent's Approve is denied as Forbidden. Approval freezes the criteria through <code>acceptance_hash</code>.</div></li>
+      <li><div class="st"><span class="tag">APPROVED → IN_PROGRESS</span> the first goal plan opens</div><div class="note">work-plans runs <code>goal plan-open</code>; later plans keep IN_PROGRESS.</div></li>
+      <li><div class="st"><span class="tag">IN_PROGRESS → SUCCEEDED | FAILED</span> only <code>goal verify</code></div><div class="note">started in the background when the last linked plan closes, or by hand.</div></li>
+      <li><div class="st"><span class="tag">any → REVIEW</span> a change to the output or acceptance</div><div class="note"><code>Revise</code>: revision + 1, you approve again.</div></li>
+      <li><div class="st"><span class="tag">any non-final → DROPPED</span> you cancel</div><div class="note">final states deny every further event (Terminal).</div></li>
+    </ol>
+  </section>
+
+  <section>
+    <h2><span class="dot" style="background:var(--e)"></span>Verdict: computed, not judged</h2>
+    <div class="cards">
+      <div class="card"><h3><b>Typed criteria</b> <span class="who">required or optional, frozen at approval</span></h3>
+        <ul><li><code>cmd</code>: a command, PASS on exit 0</li><li><code>artifact</code>: a path, or <code>path :: regex</code></li><li><code>human</code>: you answer with <code>goal confirm</code>; never marked for you</li><li><code>plan</code>: a linked plan closed with <code>state: DONE</code>. A fallback for criteria with no direct check; closing a goal plan already required its merge.</li></ul></div>
+      <div class="card"><h3><b>UNKNOWN is not a failure, and never a pass</b> <span class="who">core/verify.ts:125</span></h3>
+        <ul><li>UNKNOWN, no attempt used: exit 75 (network checks: <code>|| exit 75</code>), 126, 127, a signal, a missing cwd, or the repo not on its default branch or dirty.</li><li>FAIL, one attempt: any other non-zero exit, or a timeout.</li><li>Timeout per check: <code>[timeout 15m]</code> in the check cell, default 2 minutes, cap 60. The whole process group is killed.</li></ul></div>
+      <div class="card"><h3><b>Outcomes</b> <span class="who">frontmatter limits</span></h3>
+        <ul><li>SUCCEEDED: every required criterion PASS on the current revision.</li><li>FAILED: a required criterion still failing after 3 attempts, 2 attempts without progress, an unrecoverable plan, or a budget you named.</li><li>A FAIL inside the limits becomes a finding for the owning plan; the goal stays IN_PROGRESS.</li><li>No partial success. Optional criteria are reported, never decisive.</li></ul></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="dot" style="background:var(--c)"></span>Hand-off to plans and execution</h2>
+    <p class="hint">Only plans with <code>goal: &lt;goal&gt;</code> in <code>plan.md</code> touch the goal. Standalone work-plans never calls the goal CLI.</p>
+    <ol class="steps">
+      <li><div class="st">Decide before planning</div><div class="note">Open decisions become ADRs, requirements the PRD, in the goal folder; the goal stays APPROVED. The open hook warns while an ADR is still <code>proposed</code>. A goal with nothing to decide goes straight to plans.</div></li>
+      <li><div class="st">Open: <code>plan-event.sh &lt;plan&gt; PLAN</code> → <code>goal plan-open</code></div><div class="note">Blocked (no TIMELINE entry) unless the goal is APPROVED or IN_PROGRESS. Links the plan and moves the goal to IN_PROGRESS. A spike without the goal is a plan without the field.</div></li>
+      <li><div class="st">Execute</div><div class="note">The default work-plans flow, or <code>/orchestrate</code>: one plan inline, several approved plans of the goal through the command center. Orchestration never sets the verdict; <code>close_center</code> only reads goal status.</div></li>
+      <li><div class="st">Close: DONE or FAILED → <code>goal plan-close</code></div><div class="note">The report carries a strict <code>state: DONE|FAILED</code> line; DONE also needs <code>merged: &lt;sha&gt;</code> on the default branch, or the close is blocked. Merging is what closes a goal plan.</div></li>
+      <li><div class="st">The last linked plan starts <code>goal verify</code></div><div class="note">Detached, under the per-goal lock, logged to <code>verify.log</code>. A reopened plan moves its old report to <code>history/&lt;n&gt;-report.md</code> (read-only).</div></li>
+    </ol>
+  </section>
+
+  <div class="grid2">
+  <section>
+    <h2><span class="dot" style="background:var(--g)"></span>CLI</h2>
+    <p class="hint"><code>~/.local/bin/goal</code> runs <code>config/skills/goal/tool/cli/main.ts</code>. Exit 0 ok, 1 refused, 3 a plan-open/plan-close precondition.</p>
+    <dl class="kv">
+      <dt>new · list · status</dt><dd>create from the template; list goals; one goal's state, criteria and plans</dd>
+      <dt>check</dt><dd>sections, intake fields, source tags, criteria, timeouts, frozen acceptance</dd>
+      <dt>event</dt><dd>ConfirmIntake, StructureOk, Approve, Revise, EditCriteria, PlanOpened, Drop</dd>
+      <dt>verify · confirm</dt><dd>run every criterion; answer a human criterion</dd>
+      <dt>link · plan-open · plan-close</dt><dd>the work-plans hooks</dd>
+    </dl>
+  </section>
+  <section>
+    <h2><span class="dot" style="background:var(--f)"></span>Ringle</h2>
+    <ul class="rulelist">
+      <li><b>Goal entry.</b> One small draft per goal (title, intent, outcome, state, device, local path), updated on every state change so intake catches duplicates. Personal projects only.</li>
+      <li><b>Full snapshot, opt-in.</b> <code>goal new --ringle full</code>: a read-only copy of the approved goal doc at each approved revision.</li>
+      <li><b>Decisions on close.</b> After SUCCEEDED or FAILED the agent offers one <code>ringle_propose</code>, only with your agreement.</li>
+      <li><b>Unreachable ringle</b> marks the goal <code>ringle_stale</code>; the next state change retries.</li>
+    </ul>
+  </section>
+  </div>
+
+  <section>
+    <h2><span class="dot" style="background:var(--danger)"></span>Known gaps</h2>
+    <div class="cards">
+      <div class="card"><h3><b>Bend proofs are checked, not certified</b> <span class="sev soft">soft</span></h3>
+        <p><code>bun run proof</code> prints ALL PROOFS CHECK; <code>--verdict</code> (mathematical validity through Lean) has never run, since Lean is not installed. Deny ordering and the converse success law are covered by tests only.</p></div>
+      <div class="card"><h3><b>Merge is checked once</b> <span class="sev soft">soft</span></h3>
+        <p><code>plan-close</code> requires <code>merged: &lt;sha&gt;</code> on the default branch; a hand-run <code>goal verify</code> does not re-check it for <code>plan</code> criteria.</p></div>
+      <div class="card"><h3><b>Ringle has no git mirror yet</b> <span class="sev soft">soft</span></h3>
+        <p>Goal entries and snapshots live in ringle's R2 sync; the nightly git mirror is still planned.</p></div>
+    </div>
+  </section>
+
+  <footer>
+    Static snapshot — 2026-11-26, after the goal redesign (commits <code>fff60b9</code>, <code>e5cafb1</code>, <code>19ff173</code>).
+    Sources: <code>config/skills/goal/</code>, <code>config/skills/goal/tool/</code>, <code>config/skills/work-plans/scripts/plan-event.sh</code>, <code>config/skills/orchestration/SKILL.md</code>, <code>home/modules/skills/default.nix</code>.
+    Re-run the analysis after structural changes.
+  </footer>
+</div>
+</body>
+</html>
