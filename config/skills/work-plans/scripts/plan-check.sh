@@ -32,6 +32,8 @@ PLAN=$1
 case "$PLAN" in
   ''|.|..) echo "plan-check: invalid plan name '$PLAN' (want [a-z0-9-])" >&2; exit 2 ;;
   *[!a-z0-9-]*) echo "plan-check: invalid plan name '$PLAN' (want [a-z0-9-])" >&2; exit 2 ;;
+  # goals/ is reserved for the goal skill and archive/ for archived plans: neither is a plan.
+  goals|archive) echo "plan-check: '$PLAN' is a reserved directory, not a plan" >&2; exit 2 ;;
 esac
 
 if [ "$HAVE_ROOT" -eq 1 ]; then
@@ -199,7 +201,30 @@ if [ -f "$DIR/status.md" ]; then
     *) bad "status.md state '$STATE' not in PLAN|WAIT|WORKING|DONE|FAILED" ;;
   esac
   if [ "$STATE" = "DONE" ] || [ "$STATE" = "FAILED" ]; then
-    [ -f "$DIR/report.md" ] && ok "$STATE has report.md" || bad "$STATE without report.md"
+    if [ -f "$DIR/report.md" ]; then
+      ok "$STATE has report.md"
+      # Migration staging (--root) validates legacy reports that predate the state: line.
+      if [ "$HAVE_ROOT" -eq 0 ]; then
+      NSTATE="$(grep -cE '^state:' "$DIR/report.md" || true)"
+      RSTATE="$(sed -n 's/^state:[[:space:]]*//p' "$DIR/report.md" | head -1 | tr -d '\r' | sed 's/[[:space:]]*$//')"
+      if [ "$NSTATE" -eq 1 ] && [ "$RSTATE" = "$STATE" ]; then
+        ok "report.md has state: $STATE"
+      else
+        bad "report.md needs exactly one 'state: $STATE' line (found $NSTATE, value '$RSTATE')"
+      fi
+      GOAL=""
+      [ -f "$DIR/plan.md" ] && GOAL="$(sed -n 's/^goal:[[:space:]]*//p' "$DIR/plan.md" | head -1 | tr -d '\r' | sed 's/[[:space:]]*#.*$//; s/[[:space:]]*$//')"
+      if [ -n "$GOAL" ] && [ "$STATE" = "DONE" ]; then
+        if grep -qE '^merged:[[:space:]]*[0-9a-f]{7,64}[[:space:]]*$' "$DIR/report.md"; then
+          ok "goal plan report.md has merged: <sha>"
+        else
+          bad "goal plan DONE: report.md missing 'merged: <sha>' line"
+        fi
+      fi
+      fi
+    else
+      bad "$STATE without report.md"
+    fi
   fi
 fi
 

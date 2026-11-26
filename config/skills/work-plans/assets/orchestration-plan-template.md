@@ -1,5 +1,6 @@
 # Plan: <name>
 created: YYYY-MM-DD
+goal:   # slug of the goal this plan serves; leave empty for a standalone plan
 source: <origin, if migrated — else omit>
 state: PLAN | WAIT | WORKING | DONE | FAILED
 gate: <ISO8601 approved + who + branch, after execution gate — else omit>

@@ -1,5 +1,6 @@
 # Plan: <name>
 created: YYYY-MM-DD
+goal:   # slug of the goal this plan serves; leave empty for a standalone plan
 source: <linked input plan or spec — omit when none>
 worktree: <absolute path; intended until execution starts>
 branch: <plan branch>

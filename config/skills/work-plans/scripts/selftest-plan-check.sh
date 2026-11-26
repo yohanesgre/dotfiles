@@ -430,6 +430,42 @@ run_check "$TMP/wt" good
 contains "$OUT" "GREEN for good" || fail "(u) missing GREEN summary from linked worktree"
 ok "(u) linked worktree validates the same external plan"
 
+# --- (v) report.md state:/merged: rules ----------------------------------------
+mkdone() { # mkdone <name> <plan-extra> <report-body>
+  newcase "$1"
+  printf '# Plan: %s\n%s\n## Scope\nOut: nothing\n' "$1" "$2" > "$CASE_DIR/plan.md"
+  printf 'state: DONE\nts: 2026-01-01T00:00:00Z\nmsg: closed\n' > "$CASE_DIR/status.md"
+  printf '%s' "$3" > "$CASE_DIR/report.md"
+}
+mkdone st-ok '' $'# Report: x\nstate: DONE\nresult: fine\n'
+runcheck st-ok; [ "$RC" -eq 0 ] || fail "(v1) valid report should be GREEN: $OUT"
+mkdone st-missing '' $'# Report: x\nresult: fine\n'
+runcheck st-missing; { [ "$RC" -ne 0 ] && contains "$OUT" "state: DONE"; } || fail "(v2) missing state: must fail: $OUT"
+mkdone st-dup '' $'state: DONE\nstate: DONE\n'
+runcheck st-dup; [ "$RC" -ne 0 ] || fail "(v3) duplicate state: must fail"
+mkdone st-wrong '' $'state: FAILED\n'
+runcheck st-wrong; [ "$RC" -ne 0 ] || fail "(v4) report state differing from status must fail"
+mkdone g-nomerge $'goal: g1\n' $'state: DONE\nresult: fine\n'
+runcheck g-nomerge; { [ "$RC" -ne 0 ] && contains "$OUT" "merged:"; } || fail "(v5) goal DONE without merged: must fail: $OUT"
+mkdone g-merged $'goal: g1\n' $'state: DONE\nmerged: 0123abc\n'
+runcheck g-merged; [ "$RC" -eq 0 ] || fail "(v6) goal DONE with merged: should be GREEN: $OUT"
+mkdone g-empty $'goal:   # slug\n' $'state: DONE\n'
+runcheck g-empty; [ "$RC" -eq 0 ] || fail "(v7) empty goal: is standalone: $OUT"
+newcase g-failed
+printf '# Plan: g-failed\ngoal: g1\n## Scope\nOut: x\n' > "$CASE_DIR/plan.md"
+printf 'state: FAILED\nts: 2026-01-01T00:00:00Z\nmsg: x\n' > "$CASE_DIR/status.md"
+printf 'state: FAILED\n' > "$CASE_DIR/report.md"
+runcheck g-failed; [ "$RC" -eq 0 ] || fail "(v8) goal FAILED needs no merged:: $OUT"
+ok "(v) report state:/merged: rules (merged only for goal plans in DONE)"
+
+# --- (w) goals/ and archive/ are reserved, not plans, and not loose files -----
+mkdir -p "$ROOT/goals/g1" "$ROOT/archive"
+for r in goals archive; do
+  runcheck "$r"; { [ "$RC" -eq 2 ] && contains "$OUT" "reserved"; } || fail "(w) $r must be rejected: $OUT"
+done
+runcheck st-ok; [ "$RC" -eq 0 ] || fail "(w) goals/ dir must not break a plan check: $OUT"
+ok "(w) goals/ and archive/ skipped"
+
 echo
 echo "all $PASS checks passed"
 exit 0

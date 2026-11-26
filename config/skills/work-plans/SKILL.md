@@ -72,7 +72,9 @@ $PLAN_ROOT/
     status.md                # 3-line heartbeat, overwritten on significant actions
     lanes/                   # ONLY for explicitly orchestrated parallel tracks
       <lane>.md
-    report.md                # written once at close (DONE | FAILED)
+    report.md                # written at close (DONE | FAILED); first field line is state:
+    history/                 # old reports moved here on reopen: <n>-report.md, read-only
+  goals/                     # reserved for the goal skill; never a plan
   archive/
     YYYY-MM-DD-<plan>/       # archived whole plan folders
 ```
@@ -81,7 +83,12 @@ No loose files at the root of `$PLAN_ROOT` except `TIMELINE.md`. Finished plans
 stay in place until explicitly archived; archiving moves the whole folder to
 `$PLAN_ROOT/archive/YYYY-MM-DD-<plan>/`. Plan names are a safe basename over
 `[a-z0-9-]`; anything else (including `.` and `..`) is rejected at the
-boundary.
+boundary, as are the reserved names `goals` and `archive`.
+
+A new `PLAN`, `WAIT` or `WORKING` event on a plan that already has a
+`report.md` reopens it: `plan-event.sh` first moves the report to
+`history/<n>-report.md` (n = 1, 2, ...) and makes it read-only. This applies to
+every plan.
 
 ## Default workflow
 
@@ -278,12 +285,17 @@ Explicit orchestrated flows keep their own merge-based close-out rules.
 
 ```md
 # Report: <plan>
+state: DONE
 created: YYYY-MM-DD
 sessions: <session ids>
 result: <what was implemented, worktree/branch, integration state>
 tests: <command + one-line output each>
 deviations: <contract breaks, or "none">
 ```
+
+`state:` must appear exactly once and match `status.md` (`DONE` or `FAILED`).
+A plan with a `goal:` also adds `merged: <sha>` (the merge commit on the
+default branch) to a DONE report; see "Plans that serve a goal".
 
 2. Run `plan-check.sh -- <plan>` (and the jev closure judgment when reachable)
    against the written report; red → fix the artifact, never flip DONE.
@@ -297,10 +309,31 @@ deviations: <contract breaks, or "none">
 ## Close a plan (FAILED)
 
 Acceptance cannot be met and work is being closed: write `$PLAN_DIR/report.md`
-the same way (`result: failed — <what was implemented>; blockers: ...`), flip
+the same way (first field line `state: FAILED`; `result: failed — <what was implemented>; blockers: ...`), flip
 `$PLAN_DIR/status.md` to `state: FAILED`, then record the event with
 `plan-event.sh <plan> FAILED "<one line>" <plan>/report.md`. Use WAIT
 instead when work is blocked but expected to resume.
+
+## Plans that serve a goal
+
+A plan may serve a goal managed by the `goal` skill. Set `goal: <slug>` in
+`plan.md` (slug `[a-z0-9-]+`). Empty or absent means a standalone plan, which
+behaves exactly as described elsewhere here and never calls the goal CLI.
+
+- Open: `plan-event.sh <plan> PLAN ...` runs `goal plan-open` first. It is
+  refused unless the goal is APPROVED or IN_PROGRESS. A refused or failed open
+  blocks the event (exit 2) and appends nothing. A spike without the goal is a
+  plan with no `goal:` line.
+- Inputs: ADRs and the PRD live in `$PLAN_ROOT/goals/<goal>/`. Link them from
+  the plan's Inputs; they are never plans.
+- Close: merging to the default branch closes a goal plan. The DONE report adds
+  `merged: <sha>` (the merge commit) after `state: DONE`. `plan-event.sh ... DONE`
+  runs `goal plan-close` first and is blocked while the plan is not merged.
+- When the last goal plan closes, `goal verify` starts in the background.
+  Orchestration never sets the goal verdict.
+- Reopen: the old report moves to `history/<n>-report.md`, read-only.
+- The goal CLI is only needed for plans with a `goal:` line; if it is missing
+  the open or close is blocked with a clear message.
 
 ## Chronology
 
@@ -335,7 +368,8 @@ break — backfill it through the helper when noticed.
 
 Run `bash ~/.agents/skills/work-plans/scripts/plan-check.sh -- <plan>` at open and
 before flipping DONE/FAILED. It resolves the same external root and checks
-scope Out, 3-line heartbeats, the TIMELINE entry, no loose files, the state enum
+scope Out, the report's `state:` line (and `merged:` for DONE goal plans),
+3-line heartbeats, the TIMELINE entry, no loose files, the state enum
 (`PLAN|WAIT|WORKING|DONE|FAILED`), safe plan IDs, and DONE/FAILED-has-report.
 When a plan declares `## Tasks` it also checks crumb rows, edge targets,
 Acceptance/`verify:` coverage, and per-lane file/resource disjointness; plans
