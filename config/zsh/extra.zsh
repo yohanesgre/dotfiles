@@ -1,5 +1,8 @@
 # extra.zsh — minimal extras (sourced via home/modules/shell/zsh.nix)
 
+# Arch's `zed` package ships the CLI as `zeditor`, not `zed`.
+command -v zeditor >/dev/null 2>&1 && alias zed='zeditor'
+
 # CachyOS config provides extra aliases but clobbers HM's oh-my-zsh — save HM vars
 local _HM_ZSH="$ZSH" _HM_ZSH_CUSTOM="$ZSH_CUSTOM"
 if [[ -f /usr/share/cachyos-zsh-config/cachyos-config.zsh ]]; then
