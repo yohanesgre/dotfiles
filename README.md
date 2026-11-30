@@ -81,10 +81,11 @@ home/modules/upstream/      # bun / codegraph / rtk / engram / herdr / omp / jev
 home/modules/manual/        # manual activation hook (no-op; installers live in upstream/)
 home/modules/               # shared: env, opencode, codex, omp, claude, ringle, herdr, nix, skills
                             # CachyOS profile: pacman, shell (zsh), terminal (ghostty), fastfetch, neovim
-                            # desktop only: hermes
+                            # desktop only: hermes, nas, immich
                             # claude/ = Claude Code + Desktop (upstream installers), ringle MCP, settings
                             # ringle/ = ringle CLI wrapper + 5-min read-only vault pull timer
                             # openbot/ = OpenBot server in Docker (see AGENTS.md)
+                            # nas/ = Nextcloud family cloud + tunnel + LAN DNS/TLS (dnsmasq/Caddy) on /mnt/nas (desktop)
                             # nix/ = weekly auto garbage collection (systemd user timer + sudo)
 config/                     # raw configs symlinked via xdg.configFile (omp + some opencode files: copied, see modules)
 config/agents/RULES.md      # global agent rules shared by Claude Code, omp, opencode, codex

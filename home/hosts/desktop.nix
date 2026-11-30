@@ -3,7 +3,17 @@
   imports = [
     ../profiles/cachyos.nix
     ../modules/hermes
+    ../modules/nas
+    ../modules/immich
   ];
+
+  # Family NAS on the 1 TB HDD (sda1, btrfs @data at /mnt/nas): Nextcloud for
+  # documents and Immich for photos/videos, published as nas.yohanesgre.com
+  # and photos.yohanesgre.com through a Cloudflare Tunnel (no Access; the app's
+  # own auth is the guard). Host state outside home-manager: the /etc/fstab
+  # entry and ~/.cloudflared/<tunnel-id>.json credentials.
+  services.nas.enable = true;
+  services.immich.enable = true;
 
   # Host-specific overrides for desktop.
   # GUI/GPU stays pacman (nvidia/mesa, browsers, steam, DE) — do not add GUI packages here.

@@ -1,0 +1,259 @@
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  cfg = config.services.immich;
+
+  root = toString cfg.root;
+  stateDir = "${config.home.homeDirectory}/.local/share/immich";
+  # Rendered from .env.toml; do not edit (overwritten on the next start).
+  envFile = "${config.home.homeDirectory}/.config/immich/immich.env";
+
+  docker = "/usr/bin/docker";
+  version = "v3.4.2";
+
+  composeFile = pkgs.writeText "immich-compose.yml" ''
+    name: immich
+
+    services:
+      immich-server:
+        container_name: immich_server
+        image: ghcr.io/immich-app/immich-server:''${IMMICH_VERSION}
+        restart: unless-stopped
+        depends_on: [redis, database]
+        env_file: [${envFile}]
+        ports:
+          - "127.0.0.1:${toString cfg.port}:2283"
+        deploy:
+          resources:
+            reservations:
+              devices:
+                - driver: nvidia
+                  count: 1
+                  capabilities: [gpu, compute, video]
+        volumes:
+          - ''${UPLOAD_LOCATION}:/data
+          - ${stateDir}/thumbs:/data/thumbs
+          - ${stateDir}/encoded-video:/data/encoded-video
+        networks: [default, nas]
+        healthcheck:
+          disable: false
+
+      immich-machine-learning:
+        container_name: immich_machine_learning
+        image: ghcr.io/immich-app/immich-machine-learning:''${IMMICH_VERSION}
+        restart: unless-stopped
+        env_file: [${envFile}]
+        volumes:
+          - ${stateDir}/model-cache:/cache
+        networks: [default]
+        healthcheck:
+          disable: false
+
+      redis:
+        container_name: immich_redis
+        image: docker.io/valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd
+        restart: unless-stopped
+        healthcheck:
+          test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+        networks: [default]
+
+      database:
+        container_name: immich_postgres
+        image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
+        restart: unless-stopped
+        environment:
+          POSTGRES_PASSWORD: ''${DB_PASSWORD}
+          POSTGRES_USER: ''${DB_USERNAME}
+          POSTGRES_DB: ''${DB_DATABASE_NAME}
+          POSTGRES_INITDB_ARGS: "--data-checksums"
+        volumes:
+          - ''${DB_DATA_LOCATION}:/var/lib/postgresql/data
+        shm_size: 128mb
+        networks: [default]
+
+    networks:
+      nas:
+        external: true
+        name: nextcloud-nas
+  '';
+
+  # Renders Immich's compose env from .env.toml. Only the database password is
+  # a secret; everything else is fixed host state.
+  renderEnv = pkgs.writeText "immich-render-env.py" ''
+    import pathlib
+    import sys
+    import tomllib
+
+    src, dst = sys.argv[1], sys.argv[2]
+    with open(src, "rb") as handle:
+        data = tomllib.load(handle)
+
+    password = str(data.get("IMMICH_DB_PASSWORD", "")).strip()
+    if not password:
+        # Support the documented SECTION_KEY flattening, e.g. [immich]
+        # DB_PASSWORD, without ever printing a value.
+        for name, value in data.items():
+            if not isinstance(value, dict):
+                continue
+            if name == "immich":
+                password = str(value.get("DB_PASSWORD", "")).strip()
+            if not password:
+                password = str(value.get("IMMICH_DB_PASSWORD", "")).strip()
+            if password:
+                break
+
+    if not password:
+        sections = ",".join(k for k, v in data.items() if isinstance(v, dict)) or "none"
+        print(f"immich: missing IMMICH_DB_PASSWORD (sections: {sections})", file=sys.stderr)
+        sys.exit(2)
+
+    lines = [
+        f"DB_PASSWORD={password}",
+        "DB_USERNAME=postgres",
+        "DB_DATABASE_NAME=immich",
+        "IMMICH_VERSION=${version}",
+        "UPLOAD_LOCATION=${root}/immich",
+        "DB_DATA_LOCATION=${stateDir}/postgres",
+        "TZ=Asia/Jakarta",
+    ]
+    pathlib.Path(dst).write_text("\n".join(lines) + "\n")
+  '';
+
+  preStart = pkgs.writeShellScript "immich-pre-start" ''
+    set -eu
+    export PATH=${lib.makeBinPath [ pkgs.coreutils ]}:/usr/bin:/bin
+
+    until ${docker} info >/dev/null 2>&1; do
+      sleep 2
+    done
+
+    # The server joins this external network so Caddy can proxy it without
+    # publishing anything on the LAN.
+    tries=0
+    until ${docker} network inspect nextcloud-nas >/dev/null 2>&1; do
+      tries=$((tries + 1))
+      if [ "$tries" -gt 30 ]; then
+        echo "immich: network nextcloud-nas does not exist; start nextcloud-nas first" >&2
+        exit 1
+      fi
+      sleep 2
+    done
+
+    mkdir -p ${stateDir}/thumbs ${stateDir}/encoded-video ${stateDir}/postgres \
+             ${stateDir}/model-cache ${root}/immich/library
+    mkdir -p "$(dirname ${lib.escapeShellArg envFile})"
+
+    toml=""
+    for base in ${config.home.homeDirectory}/projects/dotfiles ${config.home.homeDirectory}; do
+      if [ -f "$base/.env.toml" ]; then
+        toml="$base/.env.toml"
+        break
+      fi
+    done
+
+    tmp=$(mktemp)
+    trap 'rm -f "$tmp"' EXIT
+
+    # rc 0 = rendered, 2 = key absent, anything else = TOML/other failure.
+    rc=0
+    if [ -n "$toml" ]; then
+      ${pkgs.python3}/bin/python3 ${renderEnv} "$toml" "$tmp" || rc=$?
+    else
+      rc=2
+    fi
+
+    # The Postgres data dir is 0700 uid 999 (container user), so the host user
+    # cannot stat PG_VERSION. Track "a password was rendered" with own file.
+    marker=${stateDir}/.env-rendered
+
+    if [ "$rc" -eq 0 ]; then
+      # An initialized database cannot accept a different password.
+      if [ -f ${lib.escapeShellArg envFile} ]; then
+        old=$(sed -n 's/^DB_PASSWORD=//p' ${lib.escapeShellArg envFile} | head -n 1)
+        new=$(sed -n 's/^DB_PASSWORD=//p' "$tmp" | head -n 1)
+        if [ "$old" != "$new" ]; then
+          echo "immich: DB_PASSWORD in .env.toml differs from the one already used." >&2
+          echo "immich: copy the current value from ${envFile} into .env.toml." >&2
+          exit 1
+        fi
+      fi
+      install -m 600 "$tmp" ${lib.escapeShellArg envFile}
+      touch "$marker"
+    elif [ "$rc" -eq 2 ] && [ -f ${lib.escapeShellArg envFile} ] \
+      && [ ! -e "$marker" ]; then
+      # One-time bootstrap: the password was minted before .env.toml was filled.
+      echo "immich: IMMICH_DB_PASSWORD not set yet; bootstrapping from ${envFile}" >&2
+    else
+      if [ "$rc" -eq 2 ]; then
+        echo "immich: IMMICH_DB_PASSWORD not found (top level or [immich] DB_PASSWORD)." >&2
+        echo "immich: re-add it to .env.toml, then restart immich." >&2
+      else
+        echo "immich: rendering ${envFile} failed (rc=$rc); check .env.toml syntax." >&2
+      fi
+      exit 1
+    fi
+  '';
+in
+{
+  options.services.immich = {
+    enable = lib.mkEnableOption "Immich photo/video library (Docker)";
+
+    port = lib.mkOption {
+      type = lib.types.port;
+      default = 2283;
+      description = "Loopback port the Immich server publishes.";
+    };
+
+    root = lib.mkOption {
+      type = lib.types.path;
+      default = "/mnt/nas";
+      description = "NAS filesystem holding the Immich originals.";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    # Gateway entry: Caddy proxies it on the shared Docker network, the tunnel
+    # publishes it on the loopback port, and dnsmasq answers it on the LAN.
+    services.nas.extraProxies = [
+      {
+        hostname = "photos.yohanesgre.com";
+        port = cfg.port;
+        upstream = "immich_server:2283";
+      }
+    ];
+
+    systemd.user.services.immich = {
+      Unit = {
+        Description = "Immich — photo/video library (Docker)";
+        After = [
+          "network-online.target"
+          "nextcloud-nas.service"
+        ];
+        Wants = [
+          "network-online.target"
+          "nextcloud-nas.service"
+        ];
+        # Never start against an empty directory if the HDD failed to mount.
+        ConditionPathIsMountPoint = root;
+      };
+
+      Service = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStartPre = "${preStart}";
+        ExecStart = "${docker} compose -f ${composeFile} --env-file ${envFile} up -d --remove-orphans";
+        ExecStop = "${docker} compose -f ${composeFile} --env-file ${envFile} down";
+        TimeoutStartSec = 900;
+        TimeoutStopSec = 180;
+        Restart = "on-failure";
+        RestartSec = 30;
+      };
+
+      Install.WantedBy = [ "default.target" ];
+    };
+  };
+}
