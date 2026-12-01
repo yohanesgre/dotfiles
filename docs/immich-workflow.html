@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Immich Workflow</title>
+<style>
+/* Layout: one reading column of runbook sections, the system map wide above it.
+   Palette: Catppuccin Latte (light) / Mocha (dark), the owner's terminal theme.
+   Accent: peach marks the steps only the owner can do (the identity motif).
+   Semantic: red = refused by immich-guard, green = allowed path. */
+:root {
+  --bg: #eff1f5;      /* latte base */
+  --panel: #e6e9ef;   /* latte mantle */
+  --well: #dce0e8;    /* latte crust */
+  --rule: #bcc0cc;    /* latte surface1 */
+  --text: #4c4f69;    /* latte text */
+  --muted: #5c5f77;   /* latte subtext1 */
+  --line: #6c6f85;    /* latte subtext0, connectors */
+  --you: #fe640b;     /* latte peach, owner-only steps */
+  --you-ink: #a8400a; /* peach darkened for text on base */
+  --no: #d20f39;      /* latte red, strokes */
+  --no-ink: #b00d30;  /* red darkened for text on the panel */
+  --ok: #40a02b;      /* latte green, strokes only */
+  --ok-ink: #2c6e1e;
+  --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1e1e2e; --panel: #181825; --well: #313244; --rule: #45475a;
+    --text: #cdd6f4; --muted: #bac2de; --line: #a6adc8;
+    --you: #fab387; --you-ink: #fab387; --no: #f38ba8; --no-ink: #f38ba8; --ok: #a6e3a1; --ok-ink: #a6e3a1;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1e1e2e; --panel: #181825; --well: #313244; --rule: #45475a;
+  --text: #cdd6f4; --muted: #bac2de; --line: #a6adc8;
+  --you: #fab387; --you-ink: #fab387; --no: #f38ba8; --no-ink: #f38ba8; --ok: #a6e3a1; --ok-ink: #a6e3a1;
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.6 var(--sans);
+}
+.page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 64px;
+  display: grid;
+  gap: 56px;
+}
+h1, h2, h3 { text-wrap: balance; margin: 0; font-weight: 600; }
+h1 { font-size: 2rem; line-height: 1.2; letter-spacing: -0.01em; }
+h2 { font-size: 1.3rem; line-height: 1.3; }
+h3 { font-size: 1rem; }
+p { margin: 0; }
+code, .mono { font-family: var(--mono); font-size: 0.88em; }
+code { background: var(--well); padding: 0.05em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+
+header { display: grid; gap: 12px; max-width: 68ch; }
+.lede { color: var(--muted); }
+.stamp { font-family: var(--mono); font-size: 0.8rem; color: var(--muted); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 0.85rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.key { width: 22px; height: 0; border-top: 2px solid var(--line); display: inline-block; }
+.key.no { border-color: var(--no); }
+.key.ok { border-color: var(--ok); }
+.key.you { width: 12px; height: 12px; border: 2px solid var(--you); border-radius: 3px; }
+
+section { display: grid; gap: 18px; min-width: 0; }
+.intro { max-width: 68ch; color: var(--muted); }
+
+/* The two question routes, in one line each */
+.routes { display: grid; gap: 10px; }
+.route { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0; }
+.hop { border: 1px solid var(--rule); border-radius: 5px; padding: 3px 10px; font-size: 0.9rem; background: var(--bg); }
+.you-hop { border-color: var(--you); border-width: 2px; }
+.ai-hop { background: var(--well); border-color: var(--line); font-weight: 500; }
+.no-hop { border-color: var(--no); border-width: 2px; }
+.ok-hop { border-color: var(--ok); border-width: 2px; }
+.arr { color: var(--line); font-size: 1.1rem; line-height: 1; }
+.route-note { color: var(--muted); font-size: 0.88rem; max-width: 72ch; }
+
+/* System map */
+.map-wrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); }
+.map { display: block; width: 100%; min-width: 960px; height: auto; }
+.map text { font-family: var(--sans); fill: var(--text); }
+.map .t { font-size: 14px; font-weight: 600; }
+.map .tm { font-family: var(--mono); font-size: 12.5px; font-weight: 500; }
+.map .s { font-size: 12px; fill: var(--muted); }
+.map .sm { font-family: var(--mono); font-size: 11px; fill: var(--muted); }
+.map .band { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; fill: var(--muted); font-weight: 500; }
+.map .node { fill: var(--bg); stroke: var(--rule); stroke-width: 1.2; }
+.map .group { fill: none; stroke: var(--rule); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.map .you { stroke: var(--you); stroke-width: 2; }
+.map .server { stroke-width: 1.6; }
+.map .mcp { stroke: var(--ok); stroke-width: 2; }
+.map .ai { fill: var(--well); stroke: var(--line); stroke-width: 1.5; }
+.map .guard { stroke: var(--no); stroke-width: 2; }
+.map .divider { stroke: var(--rule); }
+.map .wire { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.map .wire.no { stroke: var(--no); stroke-width: 2; }
+.map .wire.ok { stroke: var(--ok); stroke-width: 2; }
+.map .lbl { font-size: 11px; fill: var(--muted); }
+.map .lbl.no { fill: var(--no-ink); font-weight: 600; }
+.map .lbl.ok { fill: var(--ok-ink); font-weight: 600; }
+.map .head-line { fill: var(--line); }
+.map .wire.dash { stroke-dasharray: 4 4; opacity: 0.6; }
+.map .stop { fill: var(--bg); stroke: var(--no); stroke-width: 2; }
+.map .stop-x { stroke: var(--no); stroke-width: 2.2; stroke-linecap: round; }
+.map .head-no { fill: var(--no); }
+.map .head-ok { fill: var(--ok); }
+
+/* Numbered runbook steps (import, album filing): real sequences */
+.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 0; }
+.steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  gap: 0 14px;
+  position: relative;
+  padding-bottom: 18px;
+}
+.steps li::before {
+  content: counter(step);
+  grid-row: 1 / span 2;
+  width: 2.25rem; height: 2.25rem;
+  display: grid; place-items: center;
+  border: 1.5px solid var(--rule);
+  border-radius: 50%;
+  font: 500 0.85rem var(--mono);
+  background: var(--bg);
+  position: relative; z-index: 1;
+}
+.steps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: calc(1.125rem - 1px);
+  top: 2.25rem; bottom: 0;
+  border-left: 2px solid var(--rule);
+}
+.steps li.you::before { border-color: var(--you); border-width: 2.5px; color: var(--you-ink); font-weight: 600; }
+.steps .who { font-size: 0.75rem; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); font-weight: 500; padding-top: 2px; }
+.steps li.you .who { color: var(--you-ink); }
+.steps .what { min-width: 0; display: grid; gap: 4px; }
+.steps .what p { color: var(--muted); max-width: 66ch; }
+
+/* Two runbooks side by side on wide screens */
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 48px 40px; }
+
+/* ask_photos: a pipeline of stages, one row on wide screens */
+.pipe { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.pipe li {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 14px;
+  background: var(--panel);
+  display: grid; gap: 6px; align-content: start;
+  min-width: 0;
+  position: relative;
+}
+.pipe li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  right: -10px; top: 22px;
+  border: 6px solid transparent;
+  border-left: 8px solid var(--line);
+  z-index: 1;
+}
+.pipe .where { font-family: var(--mono); font-size: 0.75rem; color: var(--muted); }
+.pipe p { font-size: 0.9rem; color: var(--muted); }
+.pipe li.edge { background: var(--bg); }
+.notes { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 0.88rem; color: var(--muted); }
+@media (max-width: 860px) {
+  .pipe { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .pipe li:not(:last-child)::after { right: auto; left: 22px; top: auto; bottom: -15px; border: 6px solid transparent; border-top: 8px solid var(--line); }
+}
+
+/* Night schedule and game mode */
+.clock { display: grid; gap: 10px; }
+.track {
+  position: relative;
+  height: 56px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.track .hour { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--rule); }
+.track .ev {
+  position: absolute; top: 10px; bottom: 10px;
+  border-left: 3px solid var(--line);
+  padding-left: 8px;
+  font-size: 0.82rem; line-height: 1.3;
+  white-space: nowrap;
+}
+.ticks { position: relative; height: 1.2em; font: 0.75rem var(--mono); color: var(--muted); }
+.ticks span { position: absolute; transform: translateX(-50%); }
+.ticks span:first-child { transform: none; }
+.ticks span:last-child { transform: translateX(-100%); }
+
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+.mode { border: 1px solid var(--rule); border-radius: 6px; padding: 16px; display: grid; gap: 8px; align-content: start; }
+.mode ul { margin: 0; padding-left: 1.1em; color: var(--muted); display: grid; gap: 4px; }
+.mode .cmd { font-family: var(--mono); font-size: 0.9rem; }
+
+/* The two doors table */
+.table-wrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: 8px; }
+.doors { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 0.92rem; }
+.doors th { text-align: left; font-weight: 600; padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--rule); }
+.doors td { padding: 9px 14px; border-top: 1px solid var(--rule); vertical-align: top; color: var(--muted); }
+.doors td:first-child { color: var(--text); font-weight: 500; }
+.doors tbody tr:first-child td { border-top: 0; }
+.you-mark { color: var(--you-ink); font-weight: 600; }
+
+/* The fence */
+.fence { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; }
+.side { border-radius: 6px; padding: 16px 18px; display: grid; gap: 10px; align-content: start; border: 1px solid var(--rule); border-top-width: 3px; }
+.side.no { border-top-color: var(--no); }
+.side.ok { border-top-color: var(--ok); }
+.side h3 { display: flex; gap: 8px; align-items: baseline; }
+.side .tag { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+.side.no .tag { color: var(--no-ink); }
+.side.ok .tag { color: var(--ok-ink); }
+.side ul { margin: 0; padding-left: 1.1em; display: grid; gap: 6px; }
+.side li { color: var(--muted); }
+.side li code { color: var(--text); }
+.limit { max-width: 72ch; color: var(--muted); font-size: 0.92rem; }
+
+footer { color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--rule); padding-top: 16px; display: grid; gap: 4px; }
+
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+
+<main class="page">
+  <header>
+    <h1>Immich Workflow</h1>
+    <p class="lede">How photos reach the gallery on the desktop, where they live, how the machine processes them, and how agents are kept to the local tools. Everything runs on <code>yohanes@desktop</code> from <code>home/modules/immich</code> and <code>home/modules/local-llm</code>.</p>
+    <p class="stamp">State as of 2026-12-01 · Immich 3.4.2 · commit f65889b</p>
+    <div class="legend" aria-label="Legend">
+      <span><i class="key you"></i>only the owner can do this step</span>
+      <span><i class="key no"></i>refused by immich-guard</span>
+      <span><i class="key ok"></i>allowed path for agents</span>
+      <span><i class="key"></i>data or requests</span>
+    </div>
+  </header>
+
+  <section aria-labelledby="map-h">
+    <h2 id="map-h">System map</h2>
+    <p class="intro">Two doors, one per kind of user. You run one command, <code>immich</code>. A cloud agent gets one MCP server, <code>immich-private</code>, and nothing else: its shell commands to Immich are refused by immich-guard before they run. Both doors lead to the same local scripts, which hold the key. Questions go on to the local photo agent; everything else calls Immich directly.</p>
+    <div class="routes" aria-label="Routes in short">
+      <p class="route"><span class="hop you-hop">You</span><span class="arr" aria-hidden="true">→</span><span class="hop">immich ask / chat</span><span class="arr" aria-hidden="true">→</span><span class="hop ai-hop">Local photo agent (qwen3.5)</span><span class="arr" aria-hidden="true">→</span><span class="hop">Immich</span></p>
+      <p class="route"><span class="hop">Cloud agent</span><span class="arr" aria-hidden="true">→</span><span class="hop ok-hop">immich-private: ask_photos</span><span class="arr" aria-hidden="true">→</span><span class="hop ai-hop">Local photo agent (qwen3.5)</span><span class="arr" aria-hidden="true">→</span><span class="hop">Immich</span></p>
+      <p class="route-note">Status, folders, albums and game mode take the same two doors (<code>immich status</code> or the <code>immich_status</code> tool, and so on) and run the local scripts without the model. Phones and browsers talk to Immich directly.</p>
+    </div>
+    <div class="map-wrap">
+      <svg class="map" viewBox="0 0 1080 780" role="img" aria-labelledby="map-title map-desc">
+        <title id="map-title">Immich system map</title>
+        <desc id="map-desc">You use one command, immich; a cloud agent uses one MCP server, immich-private, and its shell commands to Immich are refused by immich-guard. Both reach the same local scripts, which hold the key. Questions go to the local photo agent (qwen3.5), everything else calls the API directly. Phones and browsers come in through the Cloudflare tunnel or the LAN Caddy. immich_server queues jobs in Redis, stores data in Postgres and sends images to the ML container; originals go to the HDD, thumbnails, video and the database to the SSD.</desc>
+        <defs>
+          <marker id="h" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="head-line" d="M0 0L10 5L0 10z"/></marker>
+          <marker id="ho" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="head-ok" d="M0 0L10 5L0 10z"/></marker>
+        </defs>
+
+        <text class="band" x="20" y="64">Who</text>
+        <text class="band" x="20" y="200">Way in</text>
+        <text class="band" x="20" y="340">Local AI</text>
+        <text class="band" x="20" y="512">Stack</text>
+        <text class="sm" x="20" y="532">immich.service,</text>
+        <text class="sm" x="20" y="548">docker compose</text>
+        <text class="band" x="20" y="712">Disk</text>
+
+        <!-- who -->
+        <rect class="group" x="140" y="20" width="390" height="80" rx="8"/>
+        <text class="t" x="160" y="52">Phone, Immich app</text>
+        <text class="s" x="160" y="72">backs up on its own</text>
+        <line class="divider" x1="345" y1="34" x2="345" y2="86"/>
+        <text class="t" x="362" y="52">Browser</text>
+        <text class="s" x="362" y="72">web UI, admin UI</text>
+
+        <rect class="node you" x="545" y="20" width="185" height="80" rx="6"/>
+        <text class="t" x="562" y="46">You, in a terminal</text>
+        <text class="sm" x="562" y="66">immich &lt;command&gt;</text>
+        <text class="s" x="562" y="84">ask, chat, import, albums…</text>
+
+        <rect class="node" x="790" y="20" width="180" height="80" rx="6"/>
+        <text class="t" x="807" y="46">Cloud agent</text>
+        <text class="s" x="807" y="66">omp, opencode,</text>
+        <text class="s" x="807" y="83">Claude Code</text>
+
+        <path class="wire" d="M232 100V146" marker-end="url(#h)"/>
+        <path class="wire" d="M437 100V146" marker-end="url(#h)"/>
+        <path class="wire" d="M637 100V146" marker-end="url(#h)"/>
+        <path class="wire ok" d="M880 100V146" marker-end="url(#ho)"/>
+        <text class="lbl ok" x="888" y="128">tool calls</text>
+
+        <!-- shell: refused before it runs -->
+        <path class="wire no" d="M970 60H1030V256"/>
+        <text class="lbl no" x="1030" y="52" text-anchor="middle">shell</text>
+        <circle class="stop" cx="1030" cy="268" r="11"/>
+        <path class="stop-x" d="M1024 262L1036 274M1036 262L1024 274"/>
+        <text class="lbl no" x="1030" y="298" text-anchor="middle">refused by</text>
+        <text class="lbl no" x="1030" y="313" text-anchor="middle">immich-guard</text>
+        <text class="lbl" x="1030" y="333" text-anchor="middle">key, API,</text>
+        <text class="lbl" x="1030" y="348" text-anchor="middle">containers,</text>
+        <text class="lbl" x="1030" y="363" text-anchor="middle">files, immich</text>
+
+        <!-- way in -->
+        <rect class="node" x="140" y="150" width="185" height="90" rx="6"/>
+        <text class="t" x="157" y="176">Cloudflare tunnel</text>
+        <text class="s" x="157" y="195">away from home</text>
+        <text class="sm" x="157" y="222">photos.yohanesgre.com</text>
+
+        <rect class="node" x="345" y="150" width="185" height="90" rx="6"/>
+        <text class="t" x="362" y="176">dnsmasq + Caddy</text>
+        <text class="s" x="362" y="195">at home, :443 on .131</text>
+        <text class="s" x="362" y="222">Let's Encrypt via HTTP-01</text>
+
+        <rect class="node" x="545" y="150" width="185" height="90" rx="6"/>
+        <text class="t" x="562" y="174">Local scripts</text>
+        <text class="s" x="562" y="192">hold api.key themselves</text>
+        <text class="sm" x="562" y="211">import, albums, game,</text>
+        <text class="sm" x="562" y="228">status, queues</text>
+
+        <rect class="node mcp" x="790" y="150" width="180" height="90" rx="6"/>
+        <text class="t" x="807" y="174">immich-private</text>
+        <text class="s" x="807" y="192">MCP, the agent's only way in</text>
+        <text class="sm" x="807" y="211">ask_photos, status,</text>
+        <text class="sm" x="807" y="228">folders, albums, game</text>
+
+        <path class="wire ok" d="M790 195H736" marker-end="url(#ho)"/>
+        <text class="lbl ok" x="763" y="186" text-anchor="middle">runs</text>
+
+        <!-- questions to the local agent -->
+        <path class="wire" d="M687 240V286" marker-end="url(#h)"/>
+        <text class="lbl" x="696" y="262">questions</text>
+        <text class="lbl" x="696" y="277">(ask, chat, ask_photos)</text>
+
+        <rect class="node ai" x="595" y="290" width="185" height="92" rx="6"/>
+        <text class="t" x="612" y="314">Local photo agent</text>
+        <text class="sm" x="612" y="334">qwen3.5-immich:2b</text>
+        <text class="s" x="612" y="352">Ollama on the RTX 3050</text>
+        <text class="s" x="612" y="370">Immich MCP, no cloud</text>
+
+        <!-- four straight lanes into immich_server -->
+        <path class="wire" d="M232 240V436" marker-end="url(#h)"/>
+        <path class="wire" d="M437 240V436" marker-end="url(#h)"/>
+        <path class="wire" d="M570 240V436" marker-end="url(#h)"/>
+        <text class="lbl" x="560" y="306" text-anchor="end">imports, queues,</text>
+        <text class="lbl" x="560" y="321" text-anchor="end">game mode:</text>
+        <text class="lbl" x="560" y="336" text-anchor="end">API with the key</text>
+        <path class="wire" d="M687 382V436" marker-end="url(#h)"/>
+        <text class="lbl" x="696" y="406">tool calls with the key</text>
+
+        <!-- stack -->
+        <rect class="group" x="140" y="420" width="830" height="200" rx="8"/>
+
+        <rect class="node server" x="160" y="440" width="795" height="66" rx="6"/>
+        <text class="tm" x="176" y="466">immich_server</text>
+        <text class="s" x="300" y="466">the gallery: API and web UI on 127.0.0.1:2283</text>
+        <text class="s" x="176" y="490">runs thumbnail, metadata and NVENC video jobs</text>
+        <text class="sm" x="940" y="490" text-anchor="end">max 4.5 CPUs</text>
+
+        <path class="wire" d="M285 506V544" marker-end="url(#h)"/>
+        <text class="lbl" x="293" y="530">queues jobs</text>
+        <path class="wire" d="M555 506V544" marker-end="url(#h)"/>
+        <text class="lbl" x="563" y="530">reads, writes</text>
+        <path class="wire" d="M827 506V544" marker-end="url(#h)"/>
+        <text class="lbl" x="835" y="530">sends images</text>
+
+        <rect class="node" x="160" y="548" width="250" height="44" rx="6"/>
+        <text class="tm" x="176" y="567">immich_redis</text>
+        <text class="s" x="176" y="584">job queues</text>
+
+        <rect class="node" x="430" y="548" width="250" height="44" rx="6"/>
+        <text class="tm" x="446" y="567">immich_postgres</text>
+        <text class="s" x="446" y="584">assets, albums, people</text>
+
+        <rect class="node" x="700" y="548" width="255" height="44" rx="6"/>
+        <text class="tm" x="716" y="567">immich_machine_learning</text>
+        <text class="s" x="716" y="584">faces, CLIP, OCR, max 1.5 CPUs</text>
+
+        <!-- to disk, through the gaps between the containers -->
+        <path class="wire" d="M420 506V656" marker-end="url(#h)"/>
+        <text class="lbl" x="412" y="642" text-anchor="end">originals</text>
+        <path class="wire" d="M690 506V656" marker-end="url(#h)"/>
+        <text class="lbl" x="698" y="642">thumbnails, video, database</text>
+
+        <!-- disk -->
+        <rect class="node" x="160" y="660" width="380" height="100" rx="6"/>
+        <text class="t" x="176" y="684">HDD</text>
+        <text class="sm" x="210" y="684">/mnt/nas/immich</text>
+        <text class="sm" x="176" y="706">library/&lt;user&gt;/Albums/&lt;album&gt;/</text>
+        <text class="sm" x="176" y="724">library/&lt;user&gt;/Timeline/&lt;y&gt;/&lt;MM&gt;/</text>
+        <text class="s" x="176" y="746">DB backups, 14 kept</text>
+
+        <rect class="node" x="560" y="660" width="395" height="100" rx="6"/>
+        <text class="t" x="576" y="684">SSD</text>
+        <text class="sm" x="610" y="684">~/.local/share/immich</text>
+        <text class="s" x="576" y="706">Postgres data, thumbnails,</text>
+        <text class="s" x="576" y="724">encoded video, ML model cache</text>
+        <text class="s" x="576" y="746">root disk, often near full</text>
+      </svg>
+    </div>
+  </section>
+
+  <section aria-labelledby="tools-h">
+    <h2 id="tools-h">The two doors</h2>
+    <p class="intro">Every task has one name for you and one tool for an agent. Steps marked for you stay yours: an agent cannot click the upload dialog, review albums or apply them.</p>
+    <div class="table-wrap">
+      <table class="doors">
+        <thead><tr><th scope="col">Task</th><th scope="col">You run</th><th scope="col">Agent calls</th></tr></thead>
+        <tbody>
+          <tr><td>Ask about the library</td><td><code>immich ask "…"</code>, <code>immich chat</code></td><td><code>ask_photos</code> (answer redacted)</td></tr>
+          <tr><td>Health, queues, latest import</td><td><code>immich status</code>, <code>immich queues</code></td><td><code>immich_status</code></td></tr>
+          <tr><td>Is this folder in Immich already?</td><td><code>immich import check DIR</code></td><td><code>check_folder</code></td></tr>
+          <tr><td>Upload a folder</td><td><code>immich import upload DIR</code></td><td><code>upload_folder</code>, then <span class="you-mark">your Yes</span> in the dialog</td></tr>
+          <tr><td>File photos into albums</td><td><code>immich albums propose</code></td><td><code>propose_albums</code></td></tr>
+          <tr><td>Review and apply albums</td><td><span class="you-mark">yours</span>: <code>immich albums review</code>, <code>apply</code></td><td>none</td></tr>
+          <tr><td>Game mode</td><td><code>immich game on|off|status</code></td><td><code>game_mode</code> (on/off only when you ask)</td></tr>
+          <tr><td>Pause or resume queues</td><td><code>immich queues pause|resume Q</code></td><td>none: it tells you</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="pair">
+    <section aria-labelledby="in-h">
+      <h2 id="in-h">Bringing photos in</h2>
+      <p class="intro">Phones back up on their own. A folder or a Google Takeout goes through the import script, which holds the key so nobody else has to.</p>
+      <ol class="steps">
+        <li>
+          <div class="what">
+            <span class="who">Agent or you</span>
+            <h3>Crosscheck the folder</h3>
+            <p><code>check_folder</code> or <code>immich import check DIR</code> hashes every file and asks the server: what would upload, what Immich already has, local duplicates. Nothing changes.</p>
+          </div>
+        </li>
+        <li class="you">
+          <div class="what">
+            <span class="who">You</span>
+            <h3>Say yes to the upload</h3>
+            <p><code>upload_folder</code> or <code>immich import upload DIR</code> runs the dry run again and shows it in a KDE dialog. It uploads only after you click Yes.</p>
+          </div>
+        </li>
+        <li>
+          <div class="what">
+            <span class="who">Local</span>
+            <h3>immich-go uploads</h3>
+            <p>Takeout folders use <code>from-google-photos</code>, others <code>from-folder</code>. Always <code>--pause-immich-jobs=false</code>, so deliberate pauses and game mode survive.</p>
+          </div>
+        </li>
+        <li>
+          <div class="what">
+            <span class="who">Server</span>
+            <h3>Jobs catch up</h3>
+            <p>Thumbnails, metadata, faces, CLIP, OCR and video queue behind any backlog. The outcome shows under "latest import" in <code>immich status</code>.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section aria-labelledby="alb-h">
+      <h2 id="alb-h">Filing into albums</h2>
+      <p class="intro">Photos in no album get grouped by rules and filed into albums that already exist. Nothing is created unless you type a name and confirm.</p>
+      <ol class="steps">
+        <li>
+          <div class="what">
+            <span class="who">Agent or you</span>
+            <h3>Propose groups</h3>
+            <p><code>propose_albums</code> or <code>immich albums propose</code>: the home city splits on 6 h gaps, trips away join shots up to 48 h apart, small groups batch by month.</p>
+          </div>
+        </li>
+        <li class="you">
+          <div class="what">
+            <span class="who">You</span>
+            <h3>Review on the page</h3>
+            <p><code>immich albums review</code> opens 127.0.0.1 with a per-run token. Pick albums, merge or split, leave photos out, mark some to delete. Notes are read by the local model.</p>
+          </div>
+        </li>
+        <li class="you">
+          <div class="what">
+            <span class="who">You</span>
+            <h3>Apply</h3>
+            <p><code>immich albums apply</code> lists the additions and adds them on <code>y</code>. A second y/N moves marked photos to the Immich trash, restorable for 30 days.</p>
+          </div>
+        </li>
+        <li>
+          <div class="what">
+            <span class="who">Server, 03:30</span>
+            <h3>Files move on disk</h3>
+            <p>The nightly storage migration moves each original into <code>Albums/&lt;album&gt;/</code>, so the HDD stays browsable without Immich.</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+  </div>
+
+  <section aria-labelledby="ask-h">
+    <h2 id="ask-h">Asking about photos</h2>
+    <p class="intro">An agent asks through <code>ask_photos</code>: the question is answered on the desktop and the reply is redacted before it leaves. No images cross. You talk to the same local agent with <code>immich chat</code>, or <code>immich ask</code> for this checked pipeline without the redaction.</p>
+    <ol class="pipe">
+      <li class="edge">
+        <span class="where">cloud agent</span>
+        <h3>Question</h3>
+        <p>One plain-language question through <code>ask_photos</code>.</p>
+      </li>
+      <li>
+        <span class="where">Jev, then local splitter</span>
+        <h3>Classify</h3>
+        <p>Splits it into parts and labels each photos, videos, items or other. Jev sees the question text only.</p>
+      </li>
+      <li>
+        <span class="where">qwen3.5-immich:2b</span>
+        <h3>Answer each part</h3>
+        <p>One <code>immich chat -p</code> run per part, using the read-only Immich tools locally.</p>
+      </li>
+      <li>
+        <span class="where">immich-ask-mcp.py</span>
+        <h3>Check</h3>
+        <p>Every number must come from a tool result of the right kind. One retry, then any ungrounded number is flagged.</p>
+      </li>
+      <li class="edge">
+        <span class="where">back to the agent</span>
+        <h3>Redact</h3>
+        <p>Names, file names, paths, links, IDs, emails and coordinates are removed.</p>
+      </li>
+    </ol>
+    <div class="notes">
+      <span>Budget 280 s per question</span>
+      <span>Refuses while game mode is on</span>
+      <span>Counts can be off: use the admin UI for totals that matter</span>
+    </div>
+  </section>
+
+  <section aria-labelledby="night-h">
+    <h2 id="night-h">Nights and game mode</h2>
+    <div class="clock">
+      <div class="track" aria-label="Night schedule from 00:00 to 06:00">
+        <span class="hour" style="left:16.667%"></span>
+        <span class="hour" style="left:33.333%"></span>
+        <span class="hour" style="left:50%"></span>
+        <span class="hour" style="left:66.667%"></span>
+        <span class="hour" style="left:83.333%"></span>
+        <span class="ev" style="left:33.333%"><strong>02:00</strong><br>DB backup</span>
+        <span class="ev" style="left:58.333%"><strong>03:30</strong><br>storage migration</span>
+      </div>
+      <div class="ticks" aria-hidden="true">
+        <span style="left:0">00:00</span>
+        <span style="left:33.333%">02:00</span>
+        <span style="left:66.667%">04:00</span>
+        <span style="left:100%">06:00</span>
+      </div>
+    </div>
+    <div class="modes">
+      <div class="mode">
+        <span class="cmd">immich game on</span>
+        <ul>
+          <li>Unloads every Ollama model</li>
+          <li>Stops <code>immich_machine_learning</code> (its idle CUDA context holds about 0.8 GB)</li>
+          <li>Pauses the six GPU queues that were running and records which ones</li>
+          <li>The gallery stays up; smart search and <code>ask_photos</code> stop</li>
+        </ul>
+      </div>
+      <div class="mode">
+        <span class="cmd">immich game off</span>
+        <ul>
+          <li>Starts the ML container again</li>
+          <li>Resumes only the queues it paused, so your own pauses stay</li>
+          <li>Restarting <code>immich.service</code> brings ML back too: run <code>immich game on</code> again</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="fence-h">
+    <h2 id="fence-h">The agent fence</h2>
+    <p class="intro">The omp extension, the opencode plugin and a Claude Code hook send every shell command and file path through <code>immich-guard</code> before running it. It looks at what a command runs, so a grep over the docs passes.</p>
+    <div class="fence">
+      <div class="side no">
+        <h3><span class="tag">Refused in the shell</span></h3>
+        <ul>
+          <li>the <code>immich</code> command and every old script name</li>
+          <li><code>curl</code>, <code>wget</code> or a script aimed at <code>:2283</code> or the public host</li>
+          <li><code>docker</code>, <code>systemctl</code>, <code>journalctl</code> on anything Immich; <code>psql</code>, <code>redis-cli</code>, <code>immich-go</code></li>
+          <li>the key, the env file, <code>.env.toml</code>, the library, thumbnails and the tools' state</li>
+        </ul>
+      </div>
+      <div class="side ok">
+        <h3><span class="tag">The agent's tools</span></h3>
+        <ul>
+          <li><code>ask_photos</code>: questions, answered locally and redacted</li>
+          <li><code>immich_status</code>: containers, GPU, disk, queues, latest import</li>
+          <li><code>check_folder</code>, <code>upload_folder</code>: folders; uploads wait for your Yes</li>
+          <li><code>propose_albums</code>: proposals only; review and apply stay yours</li>
+          <li><code>game_mode</code>: status, or on/off when you ask</li>
+        </ul>
+      </div>
+    </div>
+    <p class="limit">The guard stops an agent that drifts, not one that hides a command (base64, a script written first), because every agent runs as the same user.</p>
+  </section>
+
+  <footer>
+    <span>Sources: <code>AGENTS.md</code> (Immich section), <code>config/skills/immich-ops/SKILL.md</code>, <code>home/modules/immich</code>, <code>home/modules/local-llm</code>.</span>
+    <span>Album names, people and library contents are left out on purpose.</span>
+  </footer>
+</main>
+</body>
+</html>
