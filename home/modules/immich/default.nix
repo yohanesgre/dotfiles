@@ -15,6 +15,23 @@ let
   docker = "/usr/bin/docker";
   version = "v3.4.2";
 
+  # Agent privacy guard: omp (config/omp/extensions/immich-guard.ts), opencode
+  # (config/opencode/plugins/immich-guard.ts) and Claude Code (PreToolUse hook
+  # below) pipe every shell command and file path through it and refuse what
+  # it blocks: the key, .env.toml, the API, the containers, the library.
+  immichGuard = pkgs.writeShellScriptBin "immich-guard" ''
+    exec ${pkgs.python3}/bin/python3 -I ${./immich-guard.py} "$@"
+  '';
+
+  # `immich-import check|upload DIR`: immich-go with the key read here, never
+  # by the caller; uploads need a Yes in a desktop dialog. See the script.
+  immichImport = pkgs.writeShellScriptBin "immich-import" ''
+    export IMMICH_GO=${pkgs.immich-go}/bin/immich-go
+    export IMMICH_PORT=${toString cfg.port}
+    exec ${pkgs.bash}/bin/bash ${./immich-import.sh} "$@"
+  '';
+  guardBin = "${config.home.profileDirectory}/bin/immich-guard";
+
   composeFile = pkgs.writeText "immich-compose.yml" ''
     name: immich
 
@@ -240,6 +257,38 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    home.packages = [
+      immichGuard
+      immichImport
+    ];
+
+    # Claude Code: a PreToolUse hook on Bash and the file-reading tools runs
+    # immich-guard (exit 2 refuses the call). ~/.claude/settings.json is
+    # user-owned, so jq only adds the hook when missing and never removes
+    # anything; an unparseable file is left untouched.
+    home.activation.claudeImmichGuard = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      SETTINGS="$HOME/.claude/settings.json"
+      mkdir -p "$HOME/.claude"
+      [ -f "$SETTINGS" ] || echo '{}' > "$SETTINGS"
+      if ${pkgs.jq}/bin/jq -e . "$SETTINGS" >/dev/null 2>&1; then
+        tmp="$(mktemp "$SETTINGS.XXXXXX")"
+        if ${pkgs.jq}/bin/jq --arg cmd "${guardBin} claude-hook" '
+              if ([.hooks.PreToolUse[]?.hooks[]?.command] | index($cmd)) then .
+              else .hooks.PreToolUse = ((.hooks.PreToolUse // []) + [{
+                matcher: "Bash|Read|Grep|Glob|LS|NotebookRead",
+                hooks: [{ type: "command", command: $cmd, timeout: 10 }]
+              }]) end' "$SETTINGS" > "$tmp" \
+           && ! cmp -s "$tmp" "$SETTINGS"; then
+          chmod --reference="$SETTINGS" "$tmp"
+          $DRY_RUN_CMD mv -f "$tmp" "$SETTINGS"
+          echo "immich: added the immich-guard hook to ~/.claude/settings.json"
+        fi
+        rm -f "$tmp"
+      else
+        warn "immich: $SETTINGS is not valid JSON; immich-guard hook not added (continuing)"
+      fi
+      true
+    '';
     # Gateway entry: Caddy proxies it on the shared Docker network, the tunnel
     # publishes it on the loopback port, and dnsmasq answers it on the LAN.
     services.nas.extraProxies = [

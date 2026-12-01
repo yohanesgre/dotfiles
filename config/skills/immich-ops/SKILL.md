@@ -12,18 +12,31 @@ long-form reference. This skill is the runbook.
 
 ## Privacy boundary (read first)
 
-- Questions about library content (counts, albums, places, people, "find
-  photos of …") go through the `ask_photos` tool. It answers locally and
-  redacts. Do not answer them by calling the Immich API yourself.
-- This skill touches operations only: queues, jobs, config, imports,
-  container health. Keep asset-level detail (file names, people's names, GPS,
-  asset IDs) out of chat unless the user asked for that exact item.
-- The key at `~/.config/immich/api.key` has **all** permissions. Never print
-  it, never put it in a URL, a log, or a file other than that one. Pass it as
-  a header from the file: `-H "x-api-key: $(tr -d '[:space:]' < ~/.config/immich/api.key)"`.
-- Destructive endpoints (deleting assets, albums, users, emptying trash,
-  `DELETE` anything, `--overwrite` imports) need the user's explicit yes for
-  that specific action, every time.
+- A cloud agent never talks to Immich directly: no `curl` to the API, no
+  reading `~/.config/immich/api.key` or `.env.toml`, no `docker exec`/`cp`/
+  `inspect` into the containers, no `psql`, no raw `immich-go` or
+  `immich-mcp-keyfile`, no reading `/mnt/nas/immich` or
+  `~/.local/share/immich`. `immich-guard` refuses those commands in omp,
+  opencode and Claude Code; a refusal is the rule working, not an obstacle
+  to route around (no rewording, no script file, no other path).
+- The entry points are the local tools: `ask_photos` (`immich-private`,
+  already wired into the harness), `immich-import`, `immich-albums`,
+  `game-mode`, this skill's `scripts/queues.sh`, `immich-chat` and
+  `immich-ask` (the user runs those two), the admin UI at
+  `https://photos.yohanesgre.com/admin`, and `systemctl`/`docker ps`/
+  `docker logs`/`df` for the stack and disk.
+- Library questions (counts, albums, places, people, "find photos of …") go
+  through `ask_photos`. It answers locally and redacts. If no local tool can
+  do the task, say so and stop; never reimplement a tool with the API.
+- Keep asset-level detail (file names, people's names, GPS, asset IDs,
+  checksums) out of chat unless the user asked for that exact item.
+- The key at `~/.config/immich/api.key` has **all** permissions and exists
+  for the local tools (photo MCP, `ask_photos`, `immich-import`,
+  `game-mode`, `queues.sh`, the storage migration timer). Agents never read
+  it.
+- Anything that changes the library (uploads, deletes, metadata or date
+  edits, album changes) happens only through a local tool, only after the
+  user asked for that specific change, and never as a "fix" on the side.
 
 ## Facts
 
@@ -34,7 +47,7 @@ long-form reference. This skill is the runbook.
 | Containers | `immich_server`, `immich_machine_learning` (CUDA), `immich_postgres`, `immich_redis` |
 | Originals | `/mnt/nas/immich` (HDD, btrfs) |
 | Thumbs, DB, ML cache | `~/.local/share/immich/` (root SSD, often near full: check `df -h /` before big imports) |
-| Key | `~/.config/immich/api.key`, rendered from `IMMICH_API_KEY` in `.env.toml` |
+| Key | `~/.config/immich/api.key`, rendered from `IMMICH_API_KEY` in `.env.toml`; read only by the local tools, never by an agent |
 | Admin jobs page | `https://photos.yohanesgre.com/admin/jobs-status` |
 | CPU quotas | in the module's compose (`cpus:`): server 4.5, ML 1.5 |
 | Game mode | `game-mode on|off|status` (and the panel widget) |
@@ -70,44 +83,37 @@ $Q resume ocr smartSearch
 
 ## Import a folder or Google Takeout
 
-Use `immich-go` from nixpkgs (never a downloaded binary). Steps:
+`immich-import` (from `home/modules/immich`) is the only way in. It runs the
+pinned `immich-go` with the key read by the script, picks
+`from-google-photos --include-unmatched --takeout-tag=false` when the folder
+has JSON sidecars and `from-folder` otherwise, and always passes
+`--pause-immich-jobs=false` (the default pauses five queues and then
+**resumes them all**, undoing deliberate pauses and starting ML jobs while
+game mode has the ML container stopped; happened 2026-12-01).
 
-1. Inspect: file count, types, size; for Takeout, count `.json` sidecars
-   without a matching media file (photos missing from the export) and media
-   without a sidecar.
-2. Dedupe check, read-only: SHA-1 each media file and ask the server.
-   ```bash
-   cd "$DIR" && for f in *; do [ -f "$f" ] || continue; case "$f" in *.json) continue;; esac
-     printf '{"id":"%s","checksum":"%s"}\n' "$f" "$(sha1sum "$f" | cut -d' ' -f1)"; done \
-   | jq -s '{assets: .}' | curl -sS -X POST -H "x-api-key: $(tr -d '[:space:]' < ~/.config/immich/api.key)" \
-       -H 'content-type: application/json' -d @- http://127.0.0.1:2283/api/assets/bulk-upload-check \
-   | jq -r '.results[] | "\(.id): \(.action) \(.reason // "")"'
-   ```
-3. Dry run, then the real run, with these flags:
-   ```bash
-   nix shell nixpkgs#immich-go -c immich-go upload from-google-photos \
-     --server=http://127.0.0.1:2283 --api-key="$(tr -d '[:space:]' < ~/.config/immich/api.key)" \
-     --include-unmatched --takeout-tag=false --pause-immich-jobs=false \
-     --no-ui --log-file="$SCRATCH/immich-go.log" [--dry-run] "$DIR"
-   ```
-   For a plain folder use `upload from-folder` with the same server/key/
-   `--pause-immich-jobs=false` flags.
-   - `--pause-immich-jobs=false` is mandatory. The default pauses five
-     queues and then **resumes them all**, undoing deliberate pauses and
-     starting ML jobs while game mode has the ML container stopped
-     (happened 2026-12-01).
-   - `--include-unmatched` keeps media without a Takeout sidecar.
-   - `--takeout-tag=false` avoids a `{takeout}/…` tag on every asset.
+1. Inspect the folder (local files only): file count, types, size; for
+   Takeout, `.json` sidecars without a matching media file and media without
+   a sidecar.
+2. Crosscheck, read-only: `immich-import check "$DIR"`. It hashes every
+   file, asks the server, and prints immich-go's summary: what would upload,
+   what the server already has, local duplicates, files skipped as trashed
+   in Takeout, album adds. This answers "is this folder already in Immich?";
+   report the counts. Full log: `~/.local/state/immich-import/`.
+3. Upload, only when the user asked for it: `immich-import upload "$DIR"`.
+   It reruns the dry run and shows its summary in a KDE dialog; the user
+   clicks Yes there. Without a desktop session it refuses: give the user the
+   command to run. If immich-go skips files you think should upload, report
+   them; do not upload them another way.
    - "Photos from YYYY" folders are not albums; immich-go creates albums only
      for real Takeout albums.
-4. After: `$Q status` to confirm no queue changed state, and the asset total
-   (`GET /api/assets/statistics`). Thumbnails and ML for the new assets wait
-   behind whatever backlog exists.
+4. After: `$Q status` to confirm no queue changed state; asset totals are in
+   the admin UI. Thumbnails and ML for the new assets wait behind whatever
+   backlog exists.
 
 ## "Error loading image" in the web UI
 
-Almost always missing thumbnails: the asset exists but
-`GET /api/assets/<id>/thumbnail` returns 404. Check `thumbnailGeneration`:
+Almost always missing thumbnails: the asset exists but no thumbnail was
+generated, so the web UI shows a broken image. Check `thumbnailGeneration`:
 paused or a deep backlog. Resume it (CPU only, fine during game mode) and let
 it drain; `integrityCheck` can queue thousands of missing thumbnails at once.
 
@@ -122,9 +128,9 @@ it drain; `integrityCheck` can queue thousands of missing thumbnails at once.
   (`ffmpeg.accel = "nvenc"`, `accelDecode = true`), higher ML concurrency,
   then more server CPU.
 - Job concurrency lives in the Immich system config (database), not in the
-  repo: `GET /api/system-config`, edit with `jq`, `PUT` the whole object
-  back. Current tuning: thumbnail 5, faceDetection 4, smartSearch 4, OCR 3,
-  video 2, backgroundTask 3. Save the old config to the scratchpad first.
+  repo: change it in the admin UI (Administration → Settings → Jobs), with
+  the user's agreement. Current tuning: thumbnail 5, faceDetection 4,
+  smartSearch 4, OCR 3, video 2, backgroundTask 3.
 - More thumbnail concurrency does not help once the server is at its quota:
   libvips is already multithreaded.
 - CPU quota: `cpus:` in the module is the durable value (a switch recreates
@@ -149,8 +155,8 @@ it drain; `integrityCheck` can queue thousands of missing thumbnails at once.
 ## Albums and the folder layout on disk
 
 The storage template files originals by album, so the HDD stays browsable
-without Immich (the owner's exit plan). Always read the live template first
-(`GET /api/system-config` → `.storageTemplate`); at the time of writing:
+without Immich (the owner's exit plan). The live template lives in the admin
+UI (Administration → Settings → Storage Template); at the time of writing:
 
 ```
 {{#if album}}Albums/{{{album}}}{{else}}Timeline/{{y}}/{{MM}}{{/if}}/{{filename}}
@@ -170,14 +176,12 @@ Result: `/mnt/nas/immich/library/<user>/Albums/<album>/…` and
   the `immich-storage-migration.timer` (nightly 03:30, after the 02:00 DB
   backup) starts it; `systemctl --user list-timers` and
   `journalctl --user -u immich-storage-migration` show it. To run it now:
-  Administration → Jobs → Storage Template Migration → Start, or
-  `PUT /api/jobs/storageTemplateMigration` with
-  `{"command":"start","force":false}`. Immich's own Nightly tasks settings
-  have no option for this.
+  Administration → Jobs → Storage Template Migration → Start. Immich's own
+  Nightly tasks settings have no option for this.
 - An asset in several albums lands in one folder only (the first album the
   database returns).
 - Some albums are shared with the second account on the instance. Check an
-  album's `shared` flag (`GET /api/albums`) before renaming or merging:
+  album's `shared` flag (album details in the admin UI) before renaming or merging:
   renames show in the other account too, and merging an unshared album into
   a shared one exposes those items to that person. Ask first.
 - People, faces and smart-search results live only in the Immich database,
@@ -203,9 +207,11 @@ Result: `/mnt/nas/immich/library/<user>/Albums/<album>/…` and
 
 ## Don't
 
-- Don't use the raw API to browse or summarize photos for a cloud model; use
-  `ask_photos`.
+- Don't call the Immich API, read `api.key` or `.env.toml`, exec into the
+  containers, or query Postgres, for anything. Questions go through
+  `ask_photos`; maintenance through the local tools in this skill. When
+  `immich-guard` refuses a command, stop and tell the user what you needed.
 - Don't resume GPU queues during game mode, or someone's deliberate pause.
-- Don't run `immich-go` without `--pause-immich-jobs=false`.
+- Don't run `immich-go` yourself; use `immich-import`.
 - Don't print the API key, or put any secret in a command line you echo.
 - Don't change `.env.toml`; the user owns it.

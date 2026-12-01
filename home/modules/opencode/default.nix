@@ -237,6 +237,20 @@ in
     fi
   '';
 
+  # immich-guard plugin: refuses shell commands and paths that bypass the
+  # Immich privacy boundary (rules in home/modules/immich/immich-guard.py).
+  # Deployed on every host; it allows everything where immich-guard is absent.
+  home.activation.opencodeSyncImmichGuardPlugin = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    IG_SRC="${../../../config/opencode/plugins/immich-guard.ts}"
+    IG_DST="$HOME/.config/opencode/plugins/immich-guard.ts"
+    mkdir -p "$HOME/.config/opencode/plugins"
+    if ! cmp -s "$IG_SRC" "$IG_DST"; then
+      $DRY_RUN_CMD cp -f "$IG_SRC" "$IG_DST"
+      $DRY_RUN_CMD chmod 644 "$IG_DST"
+      echo "opencode: synced immich-guard plugin"
+    fi
+  '';
+
   # Engram local HTTP server (127.0.0.1:7437) — the single supervised server
   # instance the OpenCode plugin adopts (auto-starts one if absent, but a
   # systemd-managed server survives plugin reloads and keeps one shared SQLite

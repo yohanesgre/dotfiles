@@ -145,18 +145,24 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   `immich-go` per top-level folder, one album each, into both accounts
   (duplicate contents deduped). The Nextcloud copy is retained for 30 days,
   then removed by a follow-up; Nextcloud keeps documents only.
-- Imports: `nix shell nixpkgs#immich-go -c immich-go upload from-google-photos
-  --server=http://127.0.0.1:2283 --api-key="$(cat ~/.config/immich/api.key)"
-  --include-unmatched --takeout-tag=false --pause-immich-jobs=false <folder>`
-  (`--dry-run` first; check duplicates with `POST /api/assets/bulk-upload-check`).
-  Always pass `--pause-immich-jobs=false`: by default immich-go pauses five
-  queues and then resumes them all, which undoes any deliberate pause and
-  starts ML jobs while game mode has the ML container stopped.
+- Imports and crosschecks: `immich-import check <folder>` (read-only dry run:
+  what would upload, what the server already has, local duplicates) and
+  `immich-import upload <folder>` (`home/modules/immich/immich-import.sh`).
+  It runs the pinned `immich-go` with the key read by the script itself
+  (passed through a temporary 0600 config under `~/.config/immich`, never on
+  the command line), picks `from-google-photos --include-unmatched
+  --takeout-tag=false` when the folder has JSON sidecars and `from-folder`
+  otherwise, and always passes `--pause-immich-jobs=false`: by default
+  immich-go pauses five queues and then resumes them all, which undoes any
+  deliberate pause and starts ML jobs while game mode has the ML container
+  stopped. `upload` shows the dry-run summary in a KDE dialog and uploads
+  only on Yes there, so an agent cannot approve its own upload. Logs:
+  `~/.local/state/immich-import/` (0600).
 - Accounts: the admin account and one second family account (see the Immich
   admin UI for their emails; never write them into this repo, it is public).
   Passwords were rotated after the first login and the bootstrap file removed;
-  recreate a user only through the admin UI or `PUT /api/admin/users/{id}` with
-  an admin API key. Album names, people and library contents are private too:
+  recreate a user only through the admin UI (the user does that, not an
+  agent). Album names, people and library contents are private too:
   keep them out of committed docs and skills.
 - MCP: `immich-mcp-keyfile` (uvx `immich-library-mcp==0.1.0`, pinned) exposes
   22 read-only tools — search, view images/contact sheets, albums, people,
@@ -181,14 +187,40 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   deleted on 2026-12-01.
 - Privacy boundary for cloud agents: the default omp and opencode profiles get
   `immich-private` (`immich-ask-mcp`, `home/modules/local-llm/immich-ask-mcp.py`,
-  desktop only) instead of the raw tools. Its one tool, `ask_photos`, runs
+  desktop only) instead of the raw tools. Cloud agents never call the API,
+  read `api.key` or `.env.toml`, exec into the containers, query Postgres, or
+  read `/mnt/nas/immich` or `~/.local/share/immich`, not even for
+  maintenance: the local tools (`ask_photos`, `immich-chat`, `immich-ask`,
+  `immich-albums`, `immich-import`, `game-mode`, the immich-ops
+  `scripts/queues.sh`, admin UI) are the only entry points. If none of them
+  can do a task, the agent says so and stops; it does not reimplement the
+  tool with the API.
+  Enforced by `immich-guard` (`home/modules/immich/immich-guard.py`): the
+  omp extension `config/omp/extensions/immich-guard.ts`, the opencode plugin
+  `config/opencode/plugins/immich-guard.ts` and a Claude Code `PreToolUse`
+  hook (added to `~/.claude/settings.json` on switch) pipe every shell
+  command and file path through it and refuse a match: the key and env
+  files, `.env.toml`, `x-api-key`, any `/api/` path on `:2283` or
+  `photos.yohanesgre.com` except `server/ping` and `server/version`,
+  `docker exec/cp/inspect/run/config` on an `immich` container (except
+  `docker exec immich_server nvidia-smi`), `psql`, raw `immich-go` and
+  `immich-mcp-keyfile`, and the library and data paths. It matches command
+  text, so a command that only mentions those paths (a `grep` over these
+  docs) is refused too; use the structured Read/Grep tools on docs. It
+  catches drift, not an adversary: an obfuscated command passes, since every
+  agent runs as this user. Hosts without Immich have no `immich-guard` and
+  the extension and plugin allow everything there. Added 2026-12-01 after a
+  cloud model, told to use `ask_photos`, crosschecked a folder through the
+  API, uploaded files and edited an asset date with `curl`, and queried
+  Postgres. Its one tool, `ask_photos`, runs
   `immich-chat -p` locally and redacts the reply (known people/user names,
   file names, paths, links, UUIDs, emails, coordinates) before returning it;
   no images cross. It refuses while game mode is on. Still exposed: whatever
   the redacted answer says (counts, dates, albums, places), the question
   itself (to the cloud agent, and to TypeSafe for Jev's labels — also from
-  `immich-ask`), and anything a cloud agent with a shell can read as this user
-  (`/mnt/nas/immich`, `api.key` — an all-permission key). omp -p reads piped
+  `immich-ask`), and anything a cloud agent with a shell can still read as
+  this user by getting past `immich-guard` (`/mnt/nas/immich`, `api.key` — an
+  all-permission key). omp -p reads piped
   stdin, so the server runs it with stdin `/dev/null`; without that it hangs
   on the JSON-RPC pipe.
   Pipeline per question, all in `immich-ask-mcp.py`:
