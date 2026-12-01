@@ -280,6 +280,45 @@ in
       Install.WantedBy = [ "default.target" ];
     };
 
+    # The storage template files assets under Albums/<album>/, but Immich only
+    # applies it on upload. Adding an existing asset to an album moves nothing,
+    # so a nightly migration run moves those files into their album folder.
+    # Needs job.create on the shared API key.
+    systemd.user.services.immich-storage-migration = {
+      Unit = {
+        Description = "Immich — move files to match the storage template";
+        After = [ "immich.service" ];
+        Requisite = [ "immich.service" ];
+      };
+      Service = {
+        Type = "oneshot";
+        ExecStart = toString (
+          pkgs.writeShellScript "immich-storage-migration" ''
+            set -eu
+            key="$HOME/.config/immich/api.key"
+            if [ ! -s "$key" ]; then
+              echo "immich: no API key at $key; skipping storage migration" >&2
+              exit 0
+            fi
+            ${pkgs.curl}/bin/curl -sSf -o /dev/null -X PUT \
+              -H "x-api-key: $(cat "$key")" -H 'content-type: application/json' \
+              -d '{"command":"start","force":false}' \
+              http://127.0.0.1:${toString cfg.port}/api/jobs/storageTemplateMigration
+          ''
+        );
+      };
+    };
+
+    systemd.user.timers.immich-storage-migration = {
+      Unit.Description = "Nightly Immich storage template migration";
+      Timer = {
+        # After the 02:00 database backup.
+        OnCalendar = "*-*-* 03:30:00";
+        Persistent = true;
+      };
+      Install.WantedBy = [ "timers.target" ];
+    };
+
     # The one Immich API key every local tool uses (photo MCP, ask_photos name
     # lookup, game-mode queue pause): IMMICH_API_KEY, or `[immich] API_KEY`, in
     # .env.toml, rendered to ~/.config/immich/api.key (0600). It is kept out

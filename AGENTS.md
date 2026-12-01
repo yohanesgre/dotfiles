@@ -177,6 +177,16 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   missing key is a hard start failure and a different value is refused. If the
   rendered file is ever lost, reset the Postgres role from the value in
   `.env.toml` — not the other way around.
+- On-disk layout (so a move away from Immich keeps the albums): the storage
+  template (Immich system config, in its database) is
+  `{{#if album}}Albums/{{{album}}}{{else}}Timeline/{{y}}/{{MM}}{{/if}}/{{filename}}`,
+  giving `library/<user>/Albums/<album>/` and `library/<user>/Timeline/<y>/<MM>/`.
+  Keep the triple braces: `{{album}}` HTML-escapes the name (an apostrophe
+  became `&#x27;` on disk). Immich strips `/` from album names, so groups use
+  a `<Group> - ` prefix, not `<Group>/`. An asset in several albums lands in only
+  one folder. The template applies on upload only; adding an asset to an
+  album moves nothing, so `immich-storage-migration.timer` (03:30, after the
+  02:00 DB backup) starts the `storageTemplateMigration` job each night.
 - The `immich_server` container joins the external `nextcloud-nas` Docker
   network (Caddy proxies `immich_server:2283`); the host port is
   `127.0.0.1:2283` only. Immich therefore starts after `nextcloud-nas` and the
@@ -209,13 +219,15 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
 - One Immich API key: `IMMICH_API_KEY` (or `[immich] API_KEY`) in
   `.env.toml`, rendered on switch to `~/.config/immich/api.key` (0600) by
   `home/modules/immich`. Every local tool reads that file: the photo MCP
-  (`immich-mcp-keyfile`), `ask_photos`' name redaction and `game-mode`. The
+  (`immich-mcp-keyfile`), `ask_photos`' name redaction, `game-mode` and the
+  storage migration timer. The
   key in use is the admin key with `all` permissions (the user's choice,
   2026-12-01), so every one of those tools, and anything that can read the
-  file, has full access including deletes. The tools only need 20: the read
+  file, has full access including deletes. The tools only need 21: the read
   set (asset read/view/download/statistics, album, person, tag, timeline,
   map, memory, server.about, user.read, duplicate, stack, folder, queue.read)
-  plus `queue.update`; `.env.toml.example` lists them for a scoped key. It is
+  plus `queue.update` and `job.create`; `.env.toml.example` lists them for a
+  scoped key. It is
   excluded from the shared session env (`home/modules/env`,
   `config/zsh/extra.zsh`), so only those tools hold it. It is the only key
   on the instance; the bootstrap `migration` and `mcp-readonly` keys were
