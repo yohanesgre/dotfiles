@@ -21,7 +21,7 @@ PlasmoidItem {
     property string message: ""
     readonly property bool reviewing: !!(st.review && st.review.url)
 
-    Plasmoid.icon: "folder-pictures-symbolic"
+    Plasmoid.icon: "photo-symbolic"
     toolTipMainText: "Immich Albums"
     toolTipSubText: reviewing ? "Review page is running."
         : (st.proposals ? `${st.pending || 0} to review, ${st.approved || 0} approved` : "No proposals yet.")
@@ -66,26 +66,34 @@ PlasmoidItem {
         id: compact
         // Same footprint as the system tray icons and the game-mode toggle
         // beside it; without these the icon stretches to the panel height.
-        Layout.minimumWidth: Kirigami.Units.iconSizes.smallMedium
-        Layout.minimumHeight: Kirigami.Units.iconSizes.smallMedium
-        Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-        Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-        Layout.maximumWidth: Kirigami.Units.iconSizes.medium
-        Layout.maximumHeight: Kirigami.Units.iconSizes.medium
+        // A small gap on each side, about the system tray's own spacing, so it
+        // does not crowd the game-mode toggle next to it.
+        readonly property int iconSize: Kirigami.Units.iconSizes.smallMedium
+        Layout.minimumWidth: iconSize + Kirigami.Units.smallSpacing * 2
+        Layout.preferredWidth: iconSize + Kirigami.Units.smallSpacing * 2
+        Layout.maximumWidth: iconSize + Kirigami.Units.smallSpacing * 2
+        Layout.minimumHeight: iconSize
+        Layout.preferredHeight: iconSize
         hoverEnabled: true
         onClicked: root.expanded = !root.expanded
 
         Kirigami.Icon {
-            anchors.fill: parent
-            source: "folder-pictures-symbolic"
-            fallback: "folder-pictures"
+            anchors.centerIn: parent
+            width: compact.iconSize
+            height: compact.iconSize
+            // Thin-line picture glyph, the same weight as the tray icons;
+            // folder-pictures-symbolic is solid-filled and reads as a block.
+            source: "photo-symbolic"
+            fallback: "folder-pictures-symbolic"
             active: compact.containsMouse
             // Green while a review page is running, like game mode when on.
             color: root.reviewing ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.textColor
             opacity: root.busy ? 0.4 : 1.0
         }
         PlasmaComponents.BusyIndicator {
-            anchors.fill: parent
+            anchors.centerIn: parent
+            width: compact.iconSize
+            height: compact.iconSize
             visible: !!root.busy
             running: !!root.busy
         }

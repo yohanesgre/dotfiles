@@ -4,7 +4,7 @@
     "Id": "com.yohanes.immichalbums",
     "Name": "Immich Albums",
     "Description": "Propose, review and apply album filing for photos in no album",
-    "Icon": "folder-pictures-symbolic",
+    "Icon": "photo-symbolic",
     "Category": "Graphics",
     "License": "MIT",
     "Version": "1.0",
