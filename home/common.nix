@@ -17,6 +17,7 @@
     ./modules/opencode
     ./modules/codex
     ./modules/omp
+    ./modules/dsh
     ./modules/claude
     ./modules/ringle
     ./modules/herdr

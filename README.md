@@ -77,18 +77,19 @@ home/profiles/cachyos.nix   # CachyOS layer: pacman, zsh, ghostty, fastfetch, ne
 home/hosts/{desktop,laptop}.nix   # CachyOS hosts: import the profile (desktop also hermes)
 home/hosts/omarchy.nix      # Omarchy host: shared base only, no CachyOS profile
 home/modules/pacman/        # declarative pacman + AUR list, synced every switch (CachyOS profile)
-home/modules/upstream/      # bun / codegraph / rtk / engram / herdr / omp / jev-mcp / cf installers
+home/modules/upstream/      # bun / codegraph / rtk / engram / herdr / omp / dsh / jev-mcp / cf installers
 home/modules/manual/        # manual activation hook (no-op; installers live in upstream/)
-home/modules/               # shared: env, opencode, codex, omp, claude, ringle, herdr, nix, skills
+home/modules/               # shared: env, opencode, codex, omp, dsh, claude, ringle, herdr, nix, skills
                             # CachyOS profile: pacman, shell (zsh), terminal (ghostty), fastfetch, neovim
                             # desktop only: hermes, nas, immich
                             # claude/ = Claude Code + Desktop (upstream installers), ringle MCP, settings
+                            # dsh/ = DeepSeek Harness global MCP patch + shared instructions + Chrome webapp
                             # ringle/ = ringle CLI wrapper + 5-min read-only vault pull timer
                             # openbot/ = OpenBot server in Docker (see AGENTS.md)
                             # nas/ = Nextcloud family cloud + tunnel + LAN DNS/TLS (dnsmasq/Caddy) on /mnt/nas (desktop)
                             # nix/ = weekly auto garbage collection (systemd user timer + sudo)
 config/                     # raw configs symlinked via xdg.configFile (omp + some opencode files: copied, see modules)
-config/agents/RULES.md      # global agent rules shared by Claude Code, omp, opencode, codex
+config/agents/RULES.md      # global agent rules shared by Claude Code, omp, opencode, codex, dsh
 config/skills/              # committed skills only: local-authored + wired upstream exceptions
 config/skills/sources.json  # externalized skill sources (per-project install manifest)
 scripts/                    # bootstrap, install-nix, setup-nopasswd-sudo, hm-switch, pacman-sync,

@@ -1,0 +1,56 @@
+# Global dsh user patch ($DSH_HOME/cordis.patch.yml) — applied to every profile.
+# Source of truth: ~/projects/dotfiles/config/dsh/cordis.patch.yml (linked by
+# home/modules/dsh). Profile-local changes stay in
+# $DSH_HOME/profiles/<profile>/cordis.patch.yml.
+#
+# MCP set mirrors the other harnesses (config/omp/mcp.json,
+# config/opencode/opencode.jsonc): one @deepseek-ai/dsh-mcp-client entry per
+# server, tools exposed as mcp__<serverName>__<tool>. Absolute command paths
+# because a dsh launched outside a login shell (desktop session) may not have
+# ~/.bun/bin or ~/.local/bin on PATH.
+- insert:
+    - id: mcp-codegraph
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: codegraph
+        transport: stdio
+        command: /home/yohanes/.bun/bin/codegraph
+        args: [serve, --mcp]
+        env:
+          CODEGRAPH_TELEMETRY: '0'
+          CODEGRAPH_DAEMON_IDLE_TIMEOUT_MS: '1800000'
+        cwd: !!js process.cwd()
+        toolCallTimeoutMs: 120000
+    # engram: same stdio adapter as opencode/omp; `--tools=agent` is the
+    # `mem_*` tool profile. Storage and project selection stay Engram-owned
+    # (~/.engram, git project detected from cwd), served by engram-serve.
+    - id: mcp-engram
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: engram
+        transport: stdio
+        command: /home/yohanes/.local/bin/engram
+        args: [mcp, --tools=agent]
+        cwd: !!js process.cwd()
+    # jev-mcp: @jkudish/jev-mcp reads TYPESAFE_API_KEY only from the child env;
+    # the wrapper reads ~/.config/typesafe/key (home/modules/opencode). Never
+    # add the key to `env` here — an empty value would win over the wrapper.
+    - id: mcp-jev
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: jev-mcp
+        transport: stdio
+        command: /home/yohanes/.nix-profile/bin/jev-mcp-keyfile
+    # ringle: Streamable HTTP at $RINGLE_URL/mcp, bearer token per harness per
+    # machine (RINGLE_TOKEN_DSH from .env.toml, imported into the user
+    # environment by home/modules/env). dsh has no enabled/disabled toggle on
+    # the composer, so the row disables itself until the token exists.
+    - id: mcp-ringle
+      disabled: !!js '!process.env.RINGLE_TOKEN_DSH'
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: ringle
+        transport: streamable-http
+        url: !!js '`${process.env.RINGLE_URL}/mcp`'
+        headers:
+          Authorization: !!js '`Bearer ${process.env.RINGLE_TOKEN_DSH}`'

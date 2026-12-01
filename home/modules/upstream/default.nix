@@ -146,6 +146,22 @@
       warn "bun missing — skipping omp"
     fi
 
+    # dsh: DeepSeek Harness — bun global install (bin: dsh). npm `latest` is
+    # 0.2.2-rc.5; the published engine range (>=24.9.0) is met by the pacman
+    # node. Config is declarative (home/modules/dsh links the global
+    # cordis.patch.yml + AGENTS.md into ~/.dsh); profiles and credentials stay
+    # generated state. dsh web opens the UI on 127.0.0.1:3080.
+    if [ -x "$HOME/.bun/bin/bun" ]; then
+      if is_upstream dsh; then
+        info "updating dsh..."
+      else
+        info "installing dsh (DeepSeek Harness)..."
+      fi
+      "$HOME/.bun/bin/bun" install -g --trust @deepseek-ai/dsh@latest 2>&1 || warn "dsh install/update failed (continuing)"
+    else
+      warn "bun missing — skipping dsh"
+    fi
+
     # jev-mcp: TypeSafe Jev judgment tools as an MCP server, shared by opencode,
     # codex and omp (config/opencode/opencode.jsonc, home/modules/codex,
     # config/omp/mcp.json; bin: ~/.bun/bin/jev-mcp). Scoped package on purpose:
