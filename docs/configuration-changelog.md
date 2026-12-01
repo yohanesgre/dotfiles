@@ -4,6 +4,19 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-12-01 — OpenBot removed
+
+OpenBot is no longer used. The Docker container, its module and its docs are
+gone from every host.
+
+- `home/modules/openbot` deleted; `home/profiles/cachyos.nix` no longer
+  imports it, so desktop and laptop drop `openbot.service` on the next switch.
+- `AGENTS.md`: OpenBot section removed. `README.md` layout lines updated.
+- `scripts/validate.sh`: dropped the `/data/host-bun/bin` PATH fallback, which
+  only existed for runs inside the OpenBot container.
+- The `openbot-data` volume (session, provider sign-ins, conversations) is
+  host state, not managed here; remove it with `docker volume rm openbot-data`.
+
 ## 2026-11-26 — steward model: mimo-v2.5 -> mimo-v2.6-flash#low
 
 Delegating a commit task to `steward` failed immediately with

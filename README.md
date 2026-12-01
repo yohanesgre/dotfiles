@@ -73,7 +73,7 @@ hm-validate  # scripts/validate.sh
 ```
 flake.nix                   # nixpkgs-unstable + home-manager; mkHome (5 homeConfigurations); devShells; nixfmt
 home/common.nix             # platform-neutral shared imports (every host)
-home/profiles/cachyos.nix   # CachyOS layer: pacman, zsh, ghostty, fastfetch, neovim, openbot
+home/profiles/cachyos.nix   # CachyOS layer: pacman, zsh, ghostty, fastfetch, neovim
 home/hosts/{desktop,laptop}.nix   # CachyOS hosts: import the profile (desktop also hermes)
 home/hosts/omarchy.nix      # Omarchy host: shared base only, no CachyOS profile
 home/modules/pacman/        # declarative pacman + AUR list, synced every switch (CachyOS profile)
@@ -85,7 +85,6 @@ home/modules/               # shared: env, opencode, codex, omp, dsh, claude, ri
                             # claude/ = Claude Code + Desktop (upstream installers), ringle MCP, settings
                             # dsh/ = DeepSeek Harness global MCP patch + shared instructions + Chrome webapp
                             # ringle/ = ringle CLI wrapper + 5-min read-only vault pull timer
-                            # openbot/ = OpenBot server in Docker (see AGENTS.md)
                             # nas/ = Nextcloud family cloud + tunnel + LAN DNS/TLS (dnsmasq/Caddy) on /mnt/nas (desktop)
                             # nix/ = weekly auto garbage collection (systemd user timer + sudo)
 config/                     # raw configs symlinked via xdg.configFile (omp + some opencode files: copied, see modules)

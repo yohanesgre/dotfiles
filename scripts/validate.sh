@@ -15,8 +15,6 @@ HOME_AGENTS="$HOME/AGENTS.md"
 source "$SCRIPT_DIR/lib.sh"
 extend_path
 
-# Include the server's existing Bun installation without adding a dependency.
-export PATH="$PATH:/data/host-bun/bin"
 cd "$REPO_ROOT"
 TRACKED_FILES=()
 git ls-files >/dev/null
@@ -151,7 +149,7 @@ echo -e "${BOLD}Check 1: JSON Validity${NC}"
 echo -e "  JSON parser: ${JSON_RUNTIME:-none}; JSONC parser: ${JS_RUNTIME:-none}"
 
 if [ -z "$JSON_RUNTIME" ]; then
-    skip "JSON parsing unavailable — install jq, node, or bun (also checked /data/host-bun/bin/bun)"
+    skip "JSON parsing unavailable — install jq, node, or bun"
 fi
 if [ -z "$JS_RUNTIME" ]; then
     skip "JSONC parsing unavailable — node or bun required"

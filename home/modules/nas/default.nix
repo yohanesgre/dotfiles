@@ -29,7 +29,7 @@ let
   envFile = "${config.home.homeDirectory}/.config/nextcloud/nas.env";
 
   # Docker from the distro (the daemon and the compose plugin are host packages,
-  # like the pacman-managed daemon OpenBot uses). Nix only supplies config.
+  # as on every CachyOS host). Nix only supplies config.
   docker = "/usr/bin/docker";
 
   # LAN TLS endpoint: Caddy gets a Let's Encrypt cert through the tunnel's
