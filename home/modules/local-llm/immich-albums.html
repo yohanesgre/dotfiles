@@ -58,8 +58,17 @@
   .plan ul { margin: 0 0 8px; padding-left: 20px; }
   .strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px;
            margin: 10px 0; }
-  .strip img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px;
+  .thumb { position: relative; padding: 0; border: 2px solid transparent; border-radius: 6px;
+           background: none; cursor: pointer; }
+  .thumb:hover { border-color: var(--muted); }
+  .thumb img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px;
                background: var(--line); display: block; }
+  .thumb[aria-pressed="true"] { border-color: var(--warn); background: none; }
+  .thumb[aria-pressed="true"] img { opacity: .3; }
+  .thumb span { position: absolute; inset: auto 4px 4px 4px; font-size: 12px; font-weight: 600;
+                color: var(--warn); background: var(--card); border-radius: 3px; padding: 1px 4px; }
+  .cands { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
+  .cands button { font-size: 13px; padding: 3px 9px; }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; }
   .actions .more { margin-left: auto; }
   .empty, .error { padding: 32px 0; color: var(--muted); }
@@ -82,8 +91,8 @@
 </header>
 <main>
   <p class="hint">Each group holds photos that are in no album. Pick one of your albums, or write a
-    note (English or Indonesian), for example "this belongs to &lt;album&gt;", "split per day",
-    "merge with the previous group" or "skip". The local model reads it and shows what it
+    note (English or Indonesian): an instruction such as "this belongs to &lt;album&gt;", "split per day",
+    "merge with the previous group" or "skip", or a question such as "are these in an album yet?". The local model reads it and shows what it
     understood; nothing happens until you confirm. No album is ever created. When done, stop the
     page and run <code>immich-albums apply</code>: it lists what goes where and asks first.</p>
   <div id="list"></div>
@@ -92,6 +101,7 @@
 const token = new URLSearchParams(location.search).get("t") || "";
 const q = (path) => path + (path.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(token);
 let data = null, filter = "pending";
+const lastClick = {};
 const expanded = new Set(), busy = new Set(), errors = {}, serverNote = new Set();
 
 async function call(path, body) {
@@ -161,29 +171,51 @@ function card(p) {
   note.value = p.note || "";
   const target = album(p.target), sug = p.suggestion && album(p.suggestion.album);
   const status = { pending: "To review", approved: "Approved", skipped: "Skipped" }[p.status];
-  const ids = expanded.has(p.key) ? p.all : p.strip;
+  const out = new Set(p.excluded || []);
+  // Excluded items always show, so they can be put back.
+  const ids = expanded.has(p.key) ? p.all : p.all.filter((id) => out.has(id) || p.strip.includes(id));
+  const toggle = (id, ev) => {
+    let pick = [id];
+    const from = lastClick[p.key];
+    if (ev.shiftKey && from && ids.includes(from)) {
+      const [a, b] = [ids.indexOf(from), ids.indexOf(id)].sort((x, y) => x - y);
+      pick = ids.slice(a, b + 1);
+    }
+    lastClick[p.key] = id;
+    post(p, "/exclude", { ids: pick, exclude: !out.has(id) });
+  };
+  const cands = (p.candidates || []).filter((c) => album(c.album));
   let plan = null;
   if (p.plan) {
     const lines = planLines(p.plan);
     plan = el("div", { class: "plan", role: "region", "aria-label": "What the model understood" },
-      el("p", {}, p.plan.understood ? "The local model understood:" :
-        "The local model could not map the whole note. Edit the note, or pick the album yourself."),
+      p.plan.answer ? el("p", {}, el("strong", {}, "Answer: "), p.plan.answer) : null,
+      lines.length || !p.plan.answer ? el("p", {}, !p.plan.understood
+        ? "The local model could not map the whole note. Edit the note, or pick the album yourself."
+        : "It will do this when you confirm:") : null,
       lines.length ? el("ul", {}, ...lines.map((l) => el("li", {}, l))) : null,
       ...planNotes(p.plan).map((n) => el("p", { class: "warn" }, n)),
       el("div", { class: "actions" },
         lines.length ? el("button", { type: "button", class: "primary", disabled: working,
           onclick: () => post(p, "/confirm") }, "Confirm") : null,
-        el("button", { type: "button", disabled: working, onclick: () => post(p, "/discard") }, "Discard")));
+        el("button", { type: "button", disabled: working, onclick: () => post(p, "/discard") }, lines.length ? "Discard" : "Dismiss")));
   }
   return el("article", { class: p.status },
     el("div", { class: "meta" },
       el("span", { class: "state" }, status),
       el("strong", {}, p.place),
       el("span", {}, p.dates),
-      el("span", {}, p.count + " items" + (p.videos ? ", " + p.videos + " videos" : "")),
+      el("span", {}, p.count + " items" + (p.videos ? ", " + p.videos + " videos" : "") +
+        (out.size ? `, ${out.size} left out` : "")),
       el("span", {}, p.away ? "away from home" : "at home")),
     el("div", { class: "row" }, el("label", {}, "Album"), select),
-    sug ? el("p", { class: "small" }, `Suggested: ${albumLabel(sug)}, which already has ${p.suggestion.matches} items from these days.`) : null,
+    cands.length > 1 ? el("div", { class: "cands" },
+      el("span", { class: "small" }, `${cands.length} albums have photos from these days:`),
+      ...cands.map((c) => el("button", { type: "button", disabled: working,
+        "aria-pressed": String(c.album === p.target), title: "Use this album",
+        onclick: () => post(p, "/update", { target: c.album }) },
+        `${albumLabel(album(c.album))} · ${c.matches}`)))
+    : sug ? el("p", { class: "small" }, `Suggested: ${albumLabel(sug)}, which already has ${p.suggestion.matches} items from these days.`) : null,
     target && target.shared ? el("p", { class: "warn" }, "Shared album: the other account will see these photos.") : null,
     note,
     el("div", { class: "row" },
@@ -194,8 +226,13 @@ function card(p) {
       data.game_mode ? el("span", { class: "small" }, "Game mode is on: pick the album yourself.") : null),
     plan,
     errors[p.key] ? el("p", { class: "warn", role: "alert" }, errors[p.key]) : null,
-    el("div", { class: "strip" }, ...ids.map((id) =>
-      el("img", { src: q("/thumb/" + id), loading: "lazy", alt: "", width: "96", height: "96" }))),
+    el("p", { class: "small" }, "Click a photo to leave it out (shift-click for a range). Left-out photos stay in no album and come back in the next review."),
+    el("div", { class: "strip" }, ...ids.map((id, n) =>
+      el("button", { type: "button", class: "thumb", disabled: working, "aria-pressed": String(out.has(id)),
+        "aria-label": (out.has(id) ? "Put back photo " : "Leave out photo ") + (p.all.indexOf(id) + 1),
+        onclick: (ev) => toggle(id, ev) },
+        el("img", { src: q("/thumb/" + id), loading: "lazy", alt: "", width: "96", height: "96" }),
+        out.has(id) ? el("span", {}, "Left out") : null))),
     el("div", { class: "actions" },
       p.status !== "approved" ? el("button", { type: "button", class: "primary",
         disabled: working || !p.target, title: p.target ? null : "Pick an album first",
@@ -210,6 +247,8 @@ function card(p) {
         onclick: () => post(p, "/merge", { dir: "next" }) }, "Merge with next"),
       p.days > 1 ? el("button", { type: "button", disabled: working,
         onclick: () => post(p, "/split") }, `Split by day (${p.days})`) : null,
+      out.size ? el("button", { type: "button", disabled: working,
+        onclick: () => post(p, "/exclude", { ids: [...out], exclude: false }) }, `Put back all ${out.size}`) : null,
       p.all.length > p.strip.length ? el("button", { type: "button", class: "more",
         onclick: () => { expanded.has(p.key) ? expanded.delete(p.key) : expanded.add(p.key); render(); }
       }, expanded.has(p.key) ? "Show fewer" : "Show all " + p.all.length) : null));

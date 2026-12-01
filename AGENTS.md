@@ -277,14 +277,19 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   `propose` groups by rules, not a model: the most common city is home
   (override with `--home CITY`, remembered); at home a gap over 6 h starts a
   new event, away from home shots up to 48 h apart in one country form a
-  trip; groups under 10 items are not proposed and stay in `Timeline/`. Each
-  group's suggested album is the existing album with the most assets from
-  the same calendar days, pre-filled but not approved. `review` serves a page
+  trip; groups under 10 items are not proposed and stay in `Timeline/`. Every
+  album with assets from the same calendar days is a candidate (up to five,
+  with counts, one click to pick); the one with the most pre-fills the pick
+  but is not approved. One album per photo: a group goes to one album, and
+  photos that belong elsewhere are left out. `review` serves a page
   on 127.0.0.1 with a per-run token (host and token checked, thumbnails
   proxied only for proposal assets): pick an album from a dropdown (shared
   albums marked, since adding exposes the items to the other account), skip,
-  merge with the previous/next group (small groups between are included), or
-  split by day. A free-text note per group (English or Indonesian) is read by
+  merge with the previous/next group (small groups between are included),
+  split by day, or click thumbnails to leave photos out (shift-click for a
+  range). Left-out photos stay in no album: they stay left out across
+  `propose` re-runs and come back for review once their group is applied. A
+  free-text note per group (English or Indonesian) is read by
   `qwen3.5-immich:2b` through Ollama's `/api/chat` (`think: false`, JSON
   schema, temperature 0): it returns the album named in the note, a
   structure change (split by day, merge previous/next) and a target (album,
@@ -294,15 +299,20 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   that matches no album, or a request outside that set (create/rename an
   album, move single photos), comes back as not understood. The page shows
   the plan; only Confirm runs it, and a confirmed album target approves the
-  group. The model is refused in game mode and unloaded when `review` exits.
+  group. A note may also ask a question ("are these in an album yet?"). Any
+  "?" marks one, and a note that ends in "?" acts on nothing. A second call
+  answers it from facts the code computes (every item is in no album yet,
+  photo/video counts, dates, place, the picked album and whether it is
+  shared, albums with photos from those days, how many are left out); an
+  answer with a number not in those facts is replaced by the facts. The model is refused in game mode and unloaded when `review` exits.
   Measured 2026-12-01 against the real album list: every note mapped
   correctly (two phrasings per album, plus 13 split, merge, skip,
   unknown-album and new-album notes), ~0.8 s each once loaded. `apply` re-checks that items are
   still in no album and the album still exists, lists additions per album
-  (shared marked), and adds them with `PUT /api/albums/{id}/assets` only on
+  (shared and left-out counts marked), and adds them with `PUT /api/albums/{id}/assets` only on
   `y`. Files move to `Albums/<album>/` at the next storage migration (03:30).
   State: `~/.local/state/immich-albums/proposals.json` (0600; asset IDs,
-  places, notes). Re-running `propose` keeps notes and album picks for groups
+  places, notes, left-out IDs). Re-running `propose` keeps notes and album picks for groups
   that start with the same asset, and approvals only for unchanged groups;
   merges and splits are redone from the rules.
 - Gaming: `game-mode on|off|status` (from `home/modules/local-llm`) frees the

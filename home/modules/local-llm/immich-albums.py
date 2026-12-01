@@ -214,8 +214,10 @@ def describe(p, days=None):
         votes = collections.Counter()
         for day in {a["t"][:10] for a in items}:
             votes.update(days.get(day, {}))
-        best = votes.most_common(1)
-        p["suggestion"] = {"album": best[0][0], "matches": best[0][1]} if best else None
+        # Every album with photos from these days is a candidate; the one
+        # with the most is the suggestion that pre-fills the pick.
+        p["candidates"] = [{"album": i, "matches": n} for i, n in votes.most_common(5)]
+        p["suggestion"] = p["candidates"][0] if p["candidates"] else None
     return p
 
 
@@ -229,9 +231,12 @@ def fresh(assets, away, days, **keep):
         "note": "",
         "plan": None,
         "pinned": False,
+        "excluded": [],
     }
     describe(p, days)
     p.update(keep)
+    ids = {a["id"] for a in assets}
+    p["excluded"] = [i for i in p["excluded"] if i in ids]
     if p["target"] is None and p.get("suggestion"):
         p["target"] = p["suggestion"]["album"]
     return p
@@ -275,15 +280,18 @@ def cmd_propose(args):
         top = collections.Counter(a["city"] for a in assets if a["city"]).most_common(1)
         home = [top[0][0]] if top else []
 
+    # Left-out items stay left out across re-runs, whichever group they
+    # land in; once their group is applied they come back for review.
+    left_out = {i for p in old.values() for i in p.get("excluded", [])}
     groups = []
     for g in group(assets, set(home), args.home_gap, args.away_gap):
-        keep = {}
+        keep = {"excluded": [a["id"] for a in g["items"] if a["id"] in left_out]}
         prev = old.get(g["items"][0]["id"])
         if prev:
             # The note and the chosen album survive a re-run; an approval
             # survives only while the group has exactly the same assets.
             same = [a["id"] for a in prev["assets"]] == [a["id"] for a in g["items"]]
-            keep = {"note": prev.get("note", ""), "target": prev.get("target")}
+            keep |= {"note": prev.get("note", ""), "target": prev.get("target")}
             if keep["target"] not in known:
                 keep["target"] = None
             if same:
@@ -346,6 +354,7 @@ def merge(state, key, step, days):
         target=next((p["target"] for p in parts if p.get("target")), None),
         note="\n".join(notes),
         pinned=any(p.get("pinned") for p in parts),
+        excluded=[i for p in parts for i in p.get("excluded", [])],
     )
     state["groups"][lo : hi + 1] = [merged]
     return merged["key"], None
@@ -363,7 +372,8 @@ def split(state, key, days):
     if len(by_day) < 2:
         return None, "all items are from one day"
     pieces = [
-        fresh(by_day[d], p["away"], days, target=p.get("target"), pinned=True)
+        fresh(by_day[d], p["away"], days, target=p.get("target"), pinned=True,
+              excluded=p.get("excluded", []))
         for d in sorted(by_day)
     ]
     state["groups"][i : i + 1] = pieces
@@ -381,6 +391,9 @@ The owner's existing albums:
 {albums}
 
 Fill in, in this order:
+- question: true if the note asks something (for example "are these in an
+  album yet?", "which album has photos from these days?"), false if it only
+  gives instructions. A note can do both.
 - album_in_note: the album name the note talks about, copied exactly as the
   note writes it; "" if the note names no album.
 - structure: "split_by_day" if the note asks to split the group (per day,
@@ -390,7 +403,8 @@ Fill in, in this order:
   or the note is just an album name; "no_album" if it says to skip them,
   leave them out, or keep them out of albums; otherwise "unchanged".
 - other_request: true if the note also asks for anything else (for example
-  to create, rename or delete an album, or to move single photos).
+  to create, rename or delete an album, or to move single photos). A
+  question is not an other_request.
 
 Examples (album names here are made up):
 - "this belongs to Holiday 2024" -> album_in_note "Holiday 2024", structure
@@ -402,9 +416,87 @@ Examples (album names here are made up):
   structure merge_previous, target album
 - "make a new album called Trips" -> album_in_note "Trips", structure none,
   target unchanged, other_request true
+- "foto ini sudah ada albumnya belum?" -> question true, album_in_note "",
+  structure none, target unchanged, other_request false
 
 The note:
 {note}"""
+
+
+ANSWER = """The owner of a photo library asked a question in a note about one
+group of photos. Answer it in one or two short sentences, in the language of
+the note (English or Indonesian). Use only the facts below; if they do not
+answer the question, say so. Do not guess, and write no other numbers than
+the ones in the facts.
+
+Facts:
+{facts}
+
+The note:
+{note}"""
+
+
+def facts(p, known, days):
+    """What the code knows for sure about a group, for answering questions."""
+    votes = collections.Counter()
+    for day in {a["t"][:10] for a in p["assets"]}:
+        votes.update(days.get(day, {}))
+    lines = [
+        f"None of the {p['count']} items in this group is in any album yet; "
+        "that is why the group is listed here.",
+        f"They are {p['count'] - p['videos']} photos and {p['videos']} videos, taken "
+        f"{p['dates']} in {p['place']}, over {p['days']} day(s), "
+        + ("away from home." if p["away"] else "at home."),
+    ]
+    if p.get("excluded"):
+        lines.append(
+            f"The owner left out {len(p['excluded'])} of them; those stay in no album "
+            "and come back in the next review."
+        )
+    target = known.get(p.get("target"))
+    if target:
+        lines.append(
+            f"The album picked for it on the page is {target['name']}"
+            + (", a shared album (the other account sees what is added)." if target["shared"] else ".")
+            + (" It is approved." if p["status"] == "approved" else " It is not approved yet.")
+        )
+    else:
+        lines.append("No album is picked for it yet.")
+    near = [(known[i]["name"], n) for i, n in votes.most_common(3) if i in known]
+    if near:
+        lines.append(
+            "Albums that already hold other photos from these same days: "
+            + "; ".join(f"{name} ({n} items)" for name, n in near) + "."
+        )
+    else:
+        lines.append("No album holds photos from these days.")
+    lines.append("Nothing is added to an album until the owner approves and runs apply.")
+    return lines
+
+
+def answer(p, known, days):
+    """The local model answers a question in the note from the facts only.
+    An answer with a number that is not in the facts is replaced by them."""
+    lines = facts(p, known, days)
+    text = "\n".join("- " + line for line in lines)
+    res = ollama(
+        "/api/chat",
+        {
+            "model": MODEL,
+            "stream": False,
+            "think": False,
+            "keep_alive": "10m",
+            "options": {"temperature": 0},
+            "messages": [
+                {"role": "user", "content": ANSWER.format(facts=text, note=p["note"])}
+            ],
+        },
+    )
+    reply = " ".join(res["message"]["content"].split())[:600]
+    allowed = set(re.findall(r"\d+", text + " " + p["note"]))
+    if not reply or not set(re.findall(r"\d+", reply)) <= allowed:
+        return " ".join(lines)
+    return reply
 
 
 def ollama(path, body, timeout=180):
@@ -445,7 +537,7 @@ def match_album(named, note, known):
     return None
 
 
-def interpret(state, p, known):
+def interpret(state, p, known, days):
     """The local model says what the note asks for; code checks the album
     against the real list. Returns a plan for the user to confirm."""
     names = sorted({a["name"] for a in known.values()}, key=str.casefold)
@@ -457,12 +549,13 @@ def interpret(state, p, known):
     schema = {
         "type": "object",
         "properties": {
+            "question": {"type": "boolean"},
             "album_in_note": {"type": "string"},
             "structure": {"type": "string", "enum": list(STRUCTURE)},
             "target": {"type": "string", "enum": list(TARGET)},
             "other_request": {"type": "boolean"},
         },
-        "required": ["album_in_note", "structure", "target", "other_request"],
+        "required": ["question", "album_in_note", "structure", "target", "other_request"],
     }
     res = ollama(
         "/api/chat",
@@ -483,6 +576,7 @@ def interpret(state, p, known):
         "album": None,
         "understood": not out.get("other_request"),
         "unknown_album": None,
+        "answer": None,
     }
     named = str(out.get("album_in_note") or "").strip()
     # A model that names the album but forgets the target still means it;
@@ -498,7 +592,20 @@ def interpret(state, p, known):
         plan["target"], plan["understood"] = "unchanged", False
     if plan["structure"] == "split_by_day" and p["days"] < 2:
         plan["structure"], plan["understood"] = "none", False
-    if plan["structure"] == "none" and plan["target"] == "unchanged":
+    # A "?" marks a question whatever the model says; a note that is only
+    # questions (nothing after its last "?") asks for no action.
+    note = p["note"].strip()
+    asks = bool(out.get("question")) or "?" in note
+    if note.endswith("?"):
+        plan["structure"], plan["target"], plan["album"] = "none", "unchanged", None
+        plan["unknown_album"] = None
+    acts = plan["structure"] != "none" or plan["target"] != "unchanged"
+    if asks:
+        plan["answer"] = answer(p, known, days)
+        # A pure question is answered, not misread: nothing to confirm.
+        if not acts and not plan["unknown_album"] and not out.get("other_request"):
+            plan["understood"] = True
+    elif not acts:
         plan["understood"] = False
     return plan
 
@@ -543,7 +650,8 @@ def public(state, known):
                 k: p.get(k)
                 for k in (
                     "key", "away", "place", "start", "end", "dates", "count", "videos",
-                    "days", "status", "target", "suggestion", "note", "plan", "pinned",
+                    "days", "status", "target", "suggestion", "candidates", "note", "plan",
+                    "pinned", "excluded",
                 )
             }
             | {"strip": samples(p["assets"], STRIP), "all": [a["id"] for a in p["assets"]]}
@@ -636,7 +744,19 @@ class Review(http.server.BaseHTTPRequestHandler):
             if body.get("status") in ("pending", "approved", "skipped"):
                 if body["status"] == "approved" and not p["target"]:
                     return self.json({"error": "pick an album first"}, 400)
+                if body["status"] == "approved" and len(p.get("excluded", [])) >= p["count"]:
+                    return self.json({"error": "every item is left out"}, 400)
                 p["status"] = body["status"]
+        elif path == "/exclude":
+            # Excluded items stay in no album; they are regrouped and come
+            # back in the next review after this group is applied.
+            ids = {a["id"] for a in p["assets"]}
+            chosen = [i for i in body.get("ids", []) if i in ids]
+            now = set(p.get("excluded", []))
+            now = now | set(chosen) if body.get("exclude", True) else now - set(chosen)
+            p["excluded"] = [a["id"] for a in p["assets"] if a["id"] in now]
+            if len(p.get("excluded", [])) >= p["count"] and p["status"] == "approved":
+                p["status"] = "pending"
         elif path == "/note":
             p["note"] = str(body.get("note", ""))[:NOTE_MAX].strip()
             p["plan"] = None
@@ -645,7 +765,7 @@ class Review(http.server.BaseHTTPRequestHandler):
                     err = "game mode is on: the local model is off. Pick the album yourself, or turn game mode off."
                 else:
                     try:
-                        p["plan"] = interpret(state, p, self.known)
+                        p["plan"] = interpret(state, p, self.known, self.days)
                     except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as e:
                         err = f"the local model did not answer ({type(e).__name__})"
         elif path == "/confirm":
@@ -704,7 +824,8 @@ def cmd_apply(args):
     free = {a["id"] for a in unalbumed()}
     plan = collections.defaultdict(list)
     for p in todo:
-        ids = [a["id"] for a in p["assets"] if a["id"] in free]
+        out = set(p.get("excluded", []))
+        ids = [a["id"] for a in p["assets"] if a["id"] in free and a["id"] not in out]
         if p["target"] not in known:
             print(f"skip  {p['dates']}: its album no longer exists; pick another")
         elif not ids:
@@ -720,8 +841,10 @@ def cmd_apply(args):
         shared = "  (shared: the other account will see these)" if album["shared"] else ""
         print(f"  {album['name']}  +{total} items from {len(parts)} group(s){shared}")
         for p, ids in parts:
-            gone = p["count"] - len(ids)
+            left = len(p.get("excluded", []))
+            gone = p["count"] - left - len(ids)
             extra = f", {gone} now elsewhere" if gone else ""
+            extra += f", {left} left out (back next review)" if left else ""
             print(f"      {p['dates']}, {p['place']}: {len(ids)}{extra}")
     print(
         "\nAdd these items to the existing albums above? No album is created. "
