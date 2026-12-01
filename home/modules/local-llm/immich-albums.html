@@ -272,7 +272,7 @@ function card(p) {
         : "Shift-click for a range; ⤢ views a photo full screen.")),
     el("p", { class: "small" }, deleting
       ? "Marked photos go to the Immich trash only when you run apply and answer its separate question; Trash keeps them 30 days."
-      : "Left-out photos stay in no album and come back in the next review."),
+      : "Left-out photos stay in no album; when this group is applied they come back here as their own group."),
     el("div", { class: "strip" }, ...ids.map((id, n) => el("div", { class: "cell" },
       el("button", { type: "button", class: "thumb" + (doomed.has(id) ? " doomed" : ""), disabled: working,
         "aria-pressed": clickMode === "view" ? null : String(deleting ? doomed.has(id) : out.has(id)),

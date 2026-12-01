@@ -292,7 +292,8 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   leave out or mark there, F for browser full screen; videos show a still),
   leave out, or mark to delete (shift-click for a range; a corner ⤢ button
   still opens the viewer in those modes). Left-out photos stay in no album: they stay left out across
-  `propose` re-runs and come back for review once their group is applied.
+  `propose` re-runs, and when their group is applied `apply` puts them back
+  in its place as a new group to review (no re-run needed).
   Delete marks are kept on the state, not on a group, so applying, merging,
   splitting or a `propose` re-run never drops one; a mark and a leave-out
   exclude each other. A free-text note per group (English or Indonesian) is read by

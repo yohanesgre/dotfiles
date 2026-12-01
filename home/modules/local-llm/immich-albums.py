@@ -901,7 +901,7 @@ def add_to_albums(state, todo, known, free, marked):
     if input("[y/N] ").strip().lower() not in ("y", "yes"):
         print("No album changed.")
         return
-    added = 0
+    added, returned, days = 0, 0, None
     for album_id, parts in plan.items():
         name = known[album_id]["name"]
         ids = [i for _, part in parts for i in part]
@@ -914,7 +914,18 @@ def add_to_albums(state, todo, known, free, marked):
         now = dt.datetime.now().isoformat(timespec="seconds")
         for p, _ in parts:
             p["applied"] = now
-            state["groups"].remove(p)
+            # Left-out items come straight back as their own group to review,
+            # in the same place, instead of waiting for a `propose` re-run.
+            out = set(p.get("excluded", []))
+            back = [a for a in p["assets"] if a["id"] in out and a["id"] in free]
+            i = state["groups"].index(p)
+            if back:
+                if days is None:
+                    days = day_index(known)
+                state["groups"][i] = fresh(back, p["away"], days, pinned=True)
+                returned += len(back)
+            else:
+                state["groups"].pop(i)
             state["applied"].append(p)
         save(state)
         added += len(ok)
@@ -922,6 +933,8 @@ def add_to_albums(state, todo, known, free, marked):
         print(f"added  {name}: {len(ok)}" + (f" ({missed} failed)" if missed else ""))
     print(f"\n{added} items added. Files move at 03:30, or start Storage Template "
           "Migration now under Administration > Jobs.")
+    if returned:
+        print(f"{returned} left-out items are back on the review page as their own groups.")
 
 
 def move_to_trash(state, marked, free):
