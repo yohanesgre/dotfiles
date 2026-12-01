@@ -58,6 +58,11 @@
   .plan ul { margin: 0 0 8px; padding-left: 20px; }
   .strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px;
            margin: 10px 0; }
+  .cell { position: relative; }
+  .cell .thumb { width: 100%; }
+  .peek { position: absolute; top: 4px; right: 4px; padding: 2px 7px; font-size: 14px; line-height: 1.3;
+          background: var(--card); color: var(--ink); border-color: var(--line); opacity: .9; }
+  .peek:hover { opacity: 1; }
   .thumb { position: relative; padding: 0; border: 2px solid transparent; border-radius: 6px;
            background: none; cursor: pointer; }
   .thumb:hover { border-color: var(--muted); }
@@ -70,6 +75,22 @@
   .thumb.doomed span { color: var(--danger); }
   .mode { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
   .mode button { font-size: 13px; padding: 3px 9px; }
+  #viewer { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0;
+            border: 0; background: #0b0b0a; color: #ecebe6; }
+  #viewer[open] { display: grid; grid-template-rows: auto 1fr; }
+  #viewer::backdrop { background: #0b0b0a; }
+  #viewer .vbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 8px 12px; }
+  #viewer .vinfo { color: #c9c6bd; margin-right: auto; }
+  #viewer .vstate { font-weight: 600; }
+  #viewer .vstate.out { color: #f0a37a; }
+  #viewer .vstate.doomed { color: #ff8a80; }
+  #viewer button { background: #1f1f1c; color: #ecebe6; border-color: #3a3934; }
+  #viewer button[aria-pressed="true"] { background: #ecebe6; color: #0b0b0a; }
+  #viewer .vstage { position: relative; min-height: 0; display: grid; place-items: center; }
+  #viewer .vstage img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  #viewer .vnav { position: absolute; top: 50%; transform: translateY(-50%); font-size: 22px;
+                  padding: 14px 12px; opacity: .85; }
+  #viewer .vprev { left: 8px; } #viewer .vnext { right: 8px; }
   .thumb span { position: absolute; inset: auto 4px 4px 4px; font-size: 12px; font-weight: 600;
                 color: var(--warn); background: var(--card); border-radius: 3px; padding: 1px 4px; }
   .cands { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
@@ -102,11 +123,15 @@
     page and run <code>immich-albums apply</code>: it lists what goes where and asks first.</p>
   <div id="list"></div>
 </main>
+<dialog id="viewer" aria-label="Photo viewer"></dialog>
 <script>
 const token = new URLSearchParams(location.search).get("t") || "";
 const q = (path) => path + (path.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(token);
 let data = null, filter = "pending";
 const lastClick = {}, mode = {};
+let viewer = null; // { key, id } while the full-screen viewer is open
+let viewerKeys = null;
+document.addEventListener("keydown", (ev) => { if (viewer && viewerKeys) viewerKeys(ev); });
 const expanded = new Set(), busy = new Set(), errors = {}, serverNote = new Set();
 
 async function call(path, body) {
@@ -177,11 +202,12 @@ function card(p) {
   const target = album(p.target), sug = p.suggestion && album(p.suggestion.album);
   const status = { pending: "To review", approved: "Approved", skipped: "Skipped" }[p.status];
   const out = new Set(p.excluded || []), doomed = new Set(p.delete || []);
-  const deleting = mode[p.key] === "delete";
+  const clickMode = mode[p.key] || "view", deleting = clickMode === "delete";
   // Left-out and to-delete items always show, so they can be put back.
   const ids = expanded.has(p.key) ? p.all
     : p.all.filter((id) => out.has(id) || doomed.has(id) || p.strip.includes(id));
   const toggle = (id, ev) => {
+    if (clickMode === "view") return openViewer(p.key, id);
     let pick = [id];
     const from = lastClick[p.key];
     if (ev.shiftKey && from && ids.includes(from)) {
@@ -236,22 +262,29 @@ function card(p) {
     errors[p.key] ? el("p", { class: "warn", role: "alert" }, errors[p.key]) : null,
     el("div", { class: "mode", role: "group", "aria-label": "What a click on a photo does" },
       el("span", { class: "small" }, "Click a photo to:"),
-      el("button", { type: "button", "aria-pressed": String(!deleting),
+      el("button", { type: "button", "aria-pressed": String(clickMode === "view"),
+        onclick: () => { mode[p.key] = "view"; render(); } }, "View"),
+      el("button", { type: "button", "aria-pressed": String(clickMode === "out"),
         onclick: () => { mode[p.key] = "out"; render(); } }, "Leave out"),
       el("button", { type: "button", "aria-pressed": String(deleting),
         onclick: () => { mode[p.key] = "delete"; render(); } }, "Mark to delete"),
-      el("span", { class: "small" }, "Shift-click for a range.")),
+      el("span", { class: "small" }, clickMode === "view" ? "Arrow keys browse; L leaves out, D marks to delete."
+        : "Shift-click for a range; ⤢ views a photo full screen.")),
     el("p", { class: "small" }, deleting
       ? "Marked photos go to the Immich trash only when you run apply and answer its separate question; Trash keeps them 30 days."
       : "Left-out photos stay in no album and come back in the next review."),
-    el("div", { class: "strip" }, ...ids.map((id, n) =>
+    el("div", { class: "strip" }, ...ids.map((id, n) => el("div", { class: "cell" },
       el("button", { type: "button", class: "thumb" + (doomed.has(id) ? " doomed" : ""), disabled: working,
-        "aria-pressed": String(deleting ? doomed.has(id) : out.has(id)),
-        "aria-label": (deleting ? (doomed.has(id) ? "Unmark photo " : "Mark to delete photo ")
+        "aria-pressed": clickMode === "view" ? null : String(deleting ? doomed.has(id) : out.has(id)),
+        "aria-label": (clickMode === "view" ? "View photo " : deleting ? (doomed.has(id) ? "Unmark photo " : "Mark to delete photo ")
           : (out.has(id) ? "Put back photo " : "Leave out photo ")) + (p.all.indexOf(id) + 1),
         onclick: (ev) => toggle(id, ev) },
         el("img", { src: q("/thumb/" + id), loading: "lazy", alt: "", width: "96", height: "96" }),
-        doomed.has(id) ? el("span", {}, "To delete") : out.has(id) ? el("span", {}, "Left out") : null))),
+        doomed.has(id) ? el("span", {}, "To delete") : out.has(id) ? el("span", {}, "Left out") : null),
+      // Viewing works in every click mode, without changing the photo.
+      clickMode !== "view" ? el("button", { type: "button", class: "peek",
+        "aria-label": "View photo " + (p.all.indexOf(id) + 1) + " full screen", title: "View full screen",
+        onclick: () => openViewer(p.key, id) }, "⤢") : null))),
     el("div", { class: "actions" },
       p.status !== "approved" ? el("button", { type: "button", class: "primary",
         disabled: working || !p.target, title: p.target ? null : "Pick an album first",
@@ -275,6 +308,64 @@ function card(p) {
       }, expanded.has(p.key) ? "Show fewer" : "Show all " + p.all.length) : null));
 }
 
+function openViewer(key, id) {
+  viewer = { key, id };
+  const dlg = document.getElementById("viewer");
+  if (!dlg.open) dlg.showModal();
+  drawViewer();
+}
+
+function closeViewer() {
+  viewer = null;
+  const dlg = document.getElementById("viewer");
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (dlg.open) dlg.close();
+}
+
+function drawViewer() {
+  const dlg = document.getElementById("viewer");
+  if (!viewer || !data) return;
+  const p = data.proposals.find((x) => x.key === viewer.key);
+  if (!p || !p.all.includes(viewer.id)) return closeViewer();
+  const i = p.all.indexOf(viewer.id), id = viewer.id;
+  const out = (p.excluded || []).includes(id), doomed = (p.delete || []).includes(id);
+  const video = (p.video || []).includes(id), working = busy.has(p.key);
+  const go = (step) => { const j = i + step; if (j >= 0 && j < p.all.length) { viewer.id = p.all[j]; drawViewer(); } };
+  const t = (p.times || [])[i] || "";
+  const img = el("img", { src: q("/preview/" + id), alt: `Photo ${i + 1} of ${p.all.length}` });
+  dlg.replaceChildren(
+    el("div", { class: "vbar" },
+      el("span", { class: "vinfo" }, `${i + 1} / ${p.all.length} · ${t.slice(0, 10)} ${t.slice(11, 16)}` +
+        (video ? " · video (still frame)" : "")),
+      el("span", { class: "vstate" + (doomed ? " doomed" : out ? " out" : "") },
+        doomed ? "To delete" : out ? "Left out" : ""),
+      el("button", { type: "button", disabled: working, "aria-pressed": String(out), "aria-keyshortcuts": "L",
+        onclick: () => post(p, "/exclude", { ids: [id], exclude: !out }) }, out ? "Put back (L)" : "Leave out (L)"),
+      el("button", { type: "button", disabled: working, "aria-pressed": String(doomed), "aria-keyshortcuts": "D",
+        onclick: () => post(p, "/delete", { ids: [id], delete: !doomed }) }, doomed ? "Unmark delete (D)" : "Mark to delete (D)"),
+      el("button", { type: "button", "aria-keyshortcuts": "F",
+        onclick: () => document.fullscreenElement ? document.exitFullscreen() : dlg.requestFullscreen().catch(() => {}) },
+        "Full screen (F)"),
+      el("button", { type: "button", onclick: closeViewer }, "Close (Esc)")),
+    el("div", { class: "vstage" },
+      img,
+      i > 0 ? el("button", { type: "button", class: "vnav vprev", "aria-label": "Previous photo", onclick: () => go(-1) }, "‹") : null,
+      i < p.all.length - 1 ? el("button", { type: "button", class: "vnav vnext", "aria-label": "Next photo", onclick: () => go(1) }, "›") : null));
+  viewerKeys = (ev) => {
+    if (ev.target.tagName === "TEXTAREA" || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const k = ev.key.toLowerCase();
+    if (k === "arrowright") go(1);
+    else if (k === "arrowleft") go(-1);
+    else if (k === "l" && !busy.has(p.key)) post(p, "/exclude", { ids: [id], exclude: !out });
+    else if (k === "d" && !busy.has(p.key)) post(p, "/delete", { ids: [id], delete: !doomed });
+    else if (k === "f") document.fullscreenElement ? document.exitFullscreen() : dlg.requestFullscreen().catch(() => {});
+    else return;
+    ev.preventDefault();
+  };
+  // Warm the cache for the neighbours so arrow keys feel instant.
+  for (const j of [i - 1, i + 1]) if (p.all[j]) new Image().src = q("/preview/" + p.all[j]);
+}
+
 function render() {
   const by = { pending: 0, approved: 0, skipped: 0 };
   for (const p of data.proposals) by[p.status]++;
@@ -296,6 +387,7 @@ function render() {
   }) : [el("p", { class: "empty" }, data.proposals.length ? "Nothing here. Pick another filter above."
       : "No proposals. Run immich-albums propose, then reload this page.")]));
   serverNote.clear();
+  if (viewer) drawViewer();
 }
 
 for (const b of document.querySelectorAll(".filters button")) {
@@ -305,6 +397,8 @@ for (const b of document.querySelectorAll(".filters button")) {
     render();
   });
 }
+
+document.getElementById("viewer").addEventListener("close", () => { viewer = null; });
 
 call("/data").then((d) => { data = d; render(); }).catch((e) => {
   document.getElementById("counts").textContent = "";

@@ -667,7 +667,12 @@ def public(state, known):
                     "pinned", "excluded", "delete",
                 )
             }
-            | {"strip": samples(p["assets"], STRIP), "all": [a["id"] for a in p["assets"]]}
+            | {
+                "strip": samples(p["assets"], STRIP),
+                "all": [a["id"] for a in p["assets"]],
+                "video": [a["id"] for a in p["assets"] if a["type"] == "VIDEO"],
+                "times": [a["t"] for a in p["assets"]],
+            }
         )
     return {
         "proposals": out,
@@ -719,12 +724,15 @@ class Review(http.server.BaseHTTPRequestHandler):
                 self.send(200, "text/html; charset=utf-8", handle.read().encode())
         elif path == "/data":
             self.json(public(self.state, self.known))
-        elif path.startswith("/thumb/"):
-            asset_id = path[len("/thumb/"):]
+        elif path.startswith(("/thumb/", "/preview/")):
+            # Small thumbnails for the strip, Immich's large preview for the
+            # full-screen viewer; only assets in a proposal are served.
+            kind, asset_id = path[1:].split("/", 1)
             if asset_id not in self.assets:
                 return self.send_error(404)
+            size = "thumbnail" if kind == "thumb" else "preview"
             try:
-                ctype, data = immich("GET", f"/assets/{asset_id}/thumbnail?size=thumbnail", raw=True)
+                ctype, data = immich("GET", f"/assets/{asset_id}/thumbnail?size={size}", raw=True)
             except urllib.error.URLError:
                 return self.send_error(502)
             self.send(200, ctype or "image/webp", data, cache=True)

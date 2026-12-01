@@ -283,12 +283,15 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   with counts, one click to pick); the one with the most pre-fills the pick
   but is not approved. One album per photo: a group goes to one album, and
   photos that belong elsewhere are left out. `review` serves a page
-  on 127.0.0.1 with a per-run token (host and token checked, thumbnails
-  proxied only for proposal assets): pick an album from a dropdown (shared
+  on 127.0.0.1 with a per-run token (host and token checked, thumbnails and
+  previews proxied only for proposal assets): pick an album from a dropdown (shared
   albums marked, since adding exposes the items to the other account), skip,
   merge with the previous/next group (small groups between are included),
-  split by day, or click thumbnails (shift-click for a range) in one of two
-  modes: leave out, or mark to delete. Left-out photos stay in no album: they stay left out across
+  split by day, or click thumbnails in one of three modes: view (default: a
+  full-screen viewer on Immich's preview size, arrow keys to browse, L/D to
+  leave out or mark there, F for browser full screen; videos show a still),
+  leave out, or mark to delete (shift-click for a range; a corner ⤢ button
+  still opens the viewer in those modes). Left-out photos stay in no album: they stay left out across
   `propose` re-runs and come back for review once their group is applied.
   Delete marks are kept on the state, not on a group, so applying, merging,
   splitting or a `propose` re-run never drops one; a mark and a leave-out
