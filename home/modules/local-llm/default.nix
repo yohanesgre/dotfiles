@@ -64,11 +64,11 @@ let
             supportsTools: true
   '';
 
-  # `immich-chat` → local model, only the photo tools, no shell/edit. The
+  # `immich chat` → local model, only the photo tools, no shell/edit. The
   # model is unloaded on exit so the VRAM is free again right away.
   immichChat = pkgs.writeShellScriptBin "immich-chat" ''
     if [ -e "${stateDir}/on" ]; then
-      echo "immich-chat: game mode is on; run 'game-mode off' first." >&2
+      echo "immich chat: game mode is on; run 'immich game off' first." >&2
       exit 1
     fi
     OMP_BIN="$(command -v omp || echo /usr/local/bin/omp)"
@@ -90,10 +90,11 @@ let
     exit "$rc"
   '';
 
-  # `immich-ask-mcp`: the ONLY photo tool cloud agents get (omp/opencode
-  # default profiles). One tool, ask_photos, answered by immich-chat locally;
-  # the reply is redacted (names, files, links, IDs, coordinates) before it is
-  # returned. See immich-ask-mcp.py.
+  # `immich-ask-mcp`: the immich-private MCP server, cloud agents' only way
+  # into Immich (omp, opencode, Claude Code). ask_photos is answered by the
+  # local photo agent and redacted (names, files, links, IDs, coordinates);
+  # the operations tools run the scripts below. See immich-ask-mcp.py.
+  # `immich ask` runs the same pipeline with --ask, kept local.
   immichAskMcp = pkgs.writeShellScriptBin "immich-ask-mcp" ''
     export IMMICH_ASK_CMD=${pkgs.writeShellScript "immich-ask" ''
       exec ${immichChat}/bin/immich-chat -p --no-session "$@" </dev/null
@@ -101,18 +102,15 @@ let
     export GAME_MODE_STATE="${stateDir}/on"
     export IMMICH_KEY_FILE="${config.home.homeDirectory}/.config/immich/api.key"
     export IMMICH_ASK_MODEL="${model}"
+    export IMMICH_STATUS_CMD="${immichOps}/bin/immich-ops"
+    export IMMICH_IMPORT_CMD="${config.services.immich.importCommand}"
+    export IMMICH_ALBUMS_CMD="${immichAlbums}/bin/immich-albums"
+    export IMMICH_GAME_CMD="${gameMode}/bin/game-mode"
+    export PATH="${lib.makeBinPath [ pkgs.systemd ]}:$PATH"
     exec ${pkgs.python3}/bin/python3 -I ${./immich-ask-mcp.py} "$@"
   '';
 
-  # `immich-ask "question"`: the same checked pipeline as ask_photos (split
-  # into parts, answer each, verify numbers and photo/video filters, retry),
-  # printed locally without the cloud policy or redaction. One-shot; use
-  # immich-chat for a conversation.
-  immichAsk = pkgs.writeShellScriptBin "immich-ask" ''
-    exec ${immichAskMcp}/bin/immich-ask-mcp --ask "$@"
-  '';
-
-  # `immich-albums propose|review|apply`: files assets that are in no album
+  # `immich albums propose|review|apply`: files assets that are in no album
   # into albums that already exist; it never creates one (the user decides
   # which albums exist, and album names become folders via the storage
   # template). Rules group the assets and suggest an album by day overlap;
@@ -127,7 +125,7 @@ let
     exec ${pkgs.python3}/bin/python3 -I ${./immich-albums.py} "$@"
   '';
 
-  # `immich-albums-panel`: what the panel widget runs. The review page runs as
+  # `immich albums panel ACTION`: what the panel widget runs. The review page runs as
   # a transient user unit (immich-albums-review) so it outlives the click;
   # apply opens in a terminal because its y/N questions are the owner's to
   # answer. propose/apply refuse while a review page is running.
@@ -175,11 +173,11 @@ let
         fi
         echo "apply opened in a terminal"
         ;;
-      *) echo "usage: immich-albums-panel status|propose|review|stop|apply" >&2; exit 2 ;;
+      *) echo "usage: immich albums panel status|propose|review|stop|apply" >&2; exit 2 ;;
     esac
   '';
 
-  # `game-mode on|off|status` frees the RTX 3050 for games: unloads every
+  # `immich game on|off|status` frees the RTX 3050 for games: unloads every
   # Ollama model, pauses the GPU-backed Immich queues, and stops the ML
   # container (an idle CUDA context alone holds ~0.8 GB). The gallery stays
   # up; only smart search and new ML/transcode work wait until `off`.
@@ -215,28 +213,28 @@ let
     }
     pause_queues() {
       if [ -z "$(api_key)" ]; then
-        echo "game-mode: no Immich key ($key; set IMMICH_API_KEY in .env.toml); queues not paused" >&2
+        echo "immich game: no Immich key ($key; set IMMICH_API_KEY in .env.toml); queues not paused" >&2
         return 0
       fi
       : > "$state/paused"
       for q in $queues; do
         paused=$(immich GET "/queues/$q" | jq -r .isPaused) || {
-          echo "game-mode: could not read queue $q" >&2; continue; }
+          echo "immich game: could not read queue $q" >&2; continue; }
         [ "$paused" = "true" ] && continue
         immich PUT "/queues/$q" '{"isPaused":true}' >/dev/null \
           && echo "$q" >> "$state/paused" \
-          || echo "game-mode: could not pause queue $q" >&2
+          || echo "immich game: could not pause queue $q" >&2
       done
     }
     resume_queues() {
       [ -s "$state/paused" ] || return 0
       if [ -z "$(api_key)" ]; then
-        echo "game-mode: no Immich key; queues in $state/paused stay paused" >&2
+        echo "immich game: no Immich key; queues in $state/paused stay paused" >&2
         return 0
       fi
       while read -r q; do
         immich PUT "/queues/$q" '{"isPaused":false}' >/dev/null \
-          || echo "game-mode: could not resume queue $q" >&2
+          || echo "immich game: could not resume queue $q" >&2
       done < "$state/paused"
       rm -f "$state/paused"
     }
@@ -263,7 +261,7 @@ let
         ;;
       off)
         docker start immich_machine_learning >/dev/null 2>&1 \
-          || echo "game-mode: immich_machine_learning did not start" >&2
+          || echo "immich game: immich_machine_learning did not start" >&2
         resume_queues
         rm -f "$state/on"
         echo "game mode off"; vram
@@ -275,20 +273,74 @@ let
         vram
         ;;
       *)
-        echo "usage: game-mode on|off|status" >&2
+        echo "usage: immich game on|off|status" >&2
         exit 2
         ;;
     esac
   '';
 
-  # Panel toggle for game-mode. kpackage needs a real directory tree, and the
-  # QML gets the script's absolute path (plasmashell has no ~/.nix-profile/bin
-  # on PATH).
+  # `immich status` / `immich queues ...`: see immich-ops.sh.
+  immichOps = pkgs.writeShellScriptBin "immich-ops" ''
+    export PATH=${
+      lib.makeBinPath [
+        pkgs.coreutils
+        pkgs.curl
+        pkgs.gawk
+        pkgs.jq
+        pkgs.util-linux
+      ]
+    }:/usr/bin:/bin
+    export IMMICH_GAME=${gameMode}/bin/game-mode
+    export IMMICH_ALBUMS=${immichAlbums}/bin/immich-albums
+    exec ${pkgs.bash}/bin/bash ${./immich-ops.sh} "$@"
+  '';
+
+  # `immich`: the owner's one command for everything Immich on this machine.
+  # The scripts above are not on PATH by themselves. Cloud agents never run
+  # it (immich-guard refuses it); they use the immich-private MCP tools.
+  immichCli = pkgs.writeShellScriptBin "immich" ''
+    usage() {
+      cat <<'USAGE'
+    usage: immich COMMAND
+
+      ask QUESTION...              one checked answer from the local photo agent
+      chat [omp args]              talk to the local photo agent (qwen3.5, offline)
+      import check|upload DIR      crosscheck a folder, or upload it (asks in a dialog)
+      albums propose|review|apply  file photos in no album into existing albums
+      albums status                proposal counts as JSON
+      game on|off|status           free the GPU for games, and back
+      status                       containers, GPU, disk, queues, latest import
+      queues [all]                 queues with work, or all queues
+      queues pause|resume QUEUE... pause or resume queues
+    USAGE
+    }
+    cmd="''${1:-}"
+    [ $# -gt 0 ] && shift
+    case "$cmd" in
+      ask)
+        [ $# -gt 0 ] || { echo "usage: immich ask QUESTION" >&2; exit 2; }
+        exec ${immichAskMcp}/bin/immich-ask-mcp --ask "$@" ;;
+      chat) exec ${immichChat}/bin/immich-chat "$@" ;;
+      import) exec ${config.services.immich.importCommand} "$@" ;;
+      albums)
+        if [ "''${1:-}" = panel ]; then shift; exec ${immichAlbumsPanel}/bin/immich-albums-panel "$@"; fi
+        exec ${immichAlbums}/bin/immich-albums "$@" ;;
+      game) exec ${gameMode}/bin/game-mode "$@" ;;
+      status | queues) exec ${immichOps}/bin/immich-ops "$cmd" "$@" ;;
+      "" | -h | --help | help) usage ;;
+      *) echo "immich: unknown command '$cmd'" >&2; usage >&2; exit 2 ;;
+    esac
+  '';
+
+  # Panel toggle for game mode. kpackage needs a real directory tree. The QML
+  # calls `immich game` through the profile path (plasmashell has no
+  # ~/.nix-profile/bin on PATH, and a store path would go stale until
+  # plasmashell restarts).
   plasmoid = pkgs.runCommand "plasmoid-gamemode" { } ''
     cp -r ${./plasmoid} $out
     chmod -R u+w $out
     substituteInPlace $out/contents/ui/main.qml \
-      --replace-fail "@gameMode@" "${gameMode}/bin/game-mode"
+      --replace-fail "@gameMode@" "${config.home.profileDirectory}/bin/immich game"
   '';
 
   # Panel popup for immich-albums: counts, Propose, Review/Stop, Apply. It
@@ -299,7 +351,7 @@ let
     cp -r ${./plasmoid-albums} $out
     chmod -R u+w $out
     substituteInPlace $out/contents/ui/main.qml \
-      --replace-fail "@panel@" "${config.home.profileDirectory}/bin/immich-albums-panel"
+      --replace-fail "@panel@" "${config.home.profileDirectory}/bin/immich albums panel"
   '';
 in
 {
@@ -307,15 +359,28 @@ in
   # service runs (host: /etc/systemd/system/ollama.service.d/context.conf).
   home.file.".config/environment.d/91-ollama.conf".text = "OLLAMA_CONTEXT_LENGTH=8192\n";
 
+  # `immich` for the owner; `immich-ask-mcp` stays on PATH because the omp and
+  # opencode configs start the MCP server by name.
   home.packages = [
-    immichChat
+    immichCli
     immichAskMcp
-    immichAsk
-    immichAlbums
-    immichAlbumsPanel
-
-    gameMode
   ];
+
+  # Claude Code gets the same immich-private MCP server as omp and opencode,
+  # registered once at user scope (~/.claude.json is app state, never
+  # templated; `mcp get` guards against re-adding or overwriting an edit).
+  home.activation.claudeImmichPrivate = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    CLAUDE_BIN="$HOME/.local/bin/claude"
+    if [ ! -x "$CLAUDE_BIN" ]; then
+      warn "claude binary missing; immich-private MCP not registered (continuing)"
+    elif ! "$CLAUDE_BIN" mcp get immich-private >/dev/null 2>&1; then
+      $DRY_RUN_CMD "$CLAUDE_BIN" mcp add-json --scope user immich-private \
+        '{"type":"stdio","command":"${config.home.profileDirectory}/bin/immich-ask-mcp"}' >/dev/null 2>&1 \
+        && echo "immich: registered the immich-private MCP for Claude Code" \
+        || warn "could not register the immich-private MCP for Claude Code (continuing)"
+    fi
+    true
+  '';
 
   # Copied, not linked: Nix store files all have mtime 1970, so plasmashell's
   # on-disk QML cache (keyed on path + mtime) would keep serving the first

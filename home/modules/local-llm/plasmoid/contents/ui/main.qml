@@ -6,7 +6,7 @@ import org.kde.plasma.components as PlasmaComponents
 import org.kde.plasma.plasma5support as P5Support
 import org.kde.kirigami as Kirigami
 
-// Panel toggle for `game-mode` (home/modules/local-llm). Click to switch;
+// Panel toggle for `immich game` (home/modules/local-llm). Click to switch;
 // the tooltip shows what is running on the GPU. @gameMode@ is replaced by
 // the Nix build with the absolute path, since plasmashell's PATH has no
 // ~/.nix-profile/bin.

@@ -1,10 +1,15 @@
-"""immich-private: a one-tool MCP server for cloud agents.
+"""immich-private: the MCP server that is cloud agents' only way into Immich.
 
-The cloud agent (omp/opencode default profile) never sees the Immich API. Its
-only photo tool is `ask_photos`, which hands the question to the local agent
-(`immich-chat`, Ollama on 127.0.0.1) and returns that answer after a redaction
-pass. Raw tool output (asset lists, image bytes, exact coordinates) stays on
-this machine; what crosses over is one short, filtered text answer.
+Cloud agents (omp, opencode, Claude Code) never see the Immich API, the key or
+a shell into Immich; immich-guard refuses those. They get six tools here:
+
+- ask_photos: hands the question to the local photo agent (`immich chat`,
+  qwen3.5 on Ollama at 127.0.0.1) and returns its answer after a redaction
+  pass. Raw tool output (asset lists, image bytes, exact coordinates) stays
+  on this machine; what crosses over is one short, filtered text answer.
+- immich_status, check_folder, upload_folder, propose_albums, game_mode: run
+  the owner's `immich` scripts and return their summaries (counts, states,
+  no asset names). An upload still needs the owner's Yes in a desktop dialog.
 
 Stdlib only, newline-delimited JSON-RPC over stdio (MCP stdio transport).
 Paths come from the environment, set by the Nix wrapper.
@@ -19,6 +24,10 @@ import time
 import urllib.request
 
 ASK = os.environ["IMMICH_ASK_CMD"]
+STATUS_CMD = os.environ.get("IMMICH_STATUS_CMD", "")
+IMPORT_CMD = os.environ.get("IMMICH_IMPORT_CMD", "")
+ALBUMS_CMD = os.environ.get("IMMICH_ALBUMS_CMD", "")
+GAME_CMD = os.environ.get("IMMICH_GAME_CMD", "")
 GAME_STATE = os.environ["GAME_MODE_STATE"]
 KEY_FILE = os.environ["IMMICH_KEY_FILE"]
 API = os.environ.get("IMMICH_URL", "http://127.0.0.1:2283") + "/api"
@@ -386,7 +395,7 @@ def run_agent(question, prompt, timeout):
     calls = [started[cid] + (results.get(cid, ""),) for cid in order]
     if not answer:
         return "", "", calls, ("The local photo agent failed (exit %d). It runs on the desktop "
-                               "with Ollama and Immich; check `game-mode status`." % proc.returncode)
+                               "with Ollama and Immich; check it with the immich_status tool." % proc.returncode)
     return answer, "\n".join(tool_text), calls, None
 
 
@@ -421,11 +430,11 @@ def answer_part(question, asks_for, policy, deadline):
 
 
 def ask_photos(question, local=False):
-    """Classify, answer each part, check. `local` (the immich-ask CLI) skips
+    """Classify, answer each part, check. `local` (`immich ask`) skips
     the cloud policy and the redaction: the answer stays on this machine."""
     if os.path.exists(GAME_STATE):
         return ("The private photo agent is off: game mode is on and the GPU is "
-                "reserved. Run `game-mode off`, then retry.", True)
+                "reserved. Ask the user whether to turn it off (game_mode off), then retry.", True)
     deadline = time.monotonic() + BUDGET
     parts = classify(question)
     lines, flagged, failures = [], [], []
@@ -450,24 +459,174 @@ def ask_photos(question, local=False):
     return (out, False)
 
 
-TOOL = {
-    "name": "ask_photos",
-    "description": (
-        "Ask the user's private photo library (Immich) a question in plain "
-        "language, e.g. how many photos, which albums, what was taken where or "
-        "when. A local model on the user's machine looks it up and returns a "
-        "short, redacted text answer: no images, people's names, file names, "
-        "links or coordinates. Ask exactly one simple thing per call: split a "
-        "question with several parts into separate calls (the local model can "
-        "drop the second part). Say \"photos\", \"videos\" or \"items\" "
-        "explicitly; album sizes are items (photos + videos)."
-    ),
-    "inputSchema": {
-        "type": "object",
-        "properties": {"question": {"type": "string", "description": "One question about the photo library."}},
-        "required": ["question"],
+TOOLS = [
+    {
+        "name": "ask_photos",
+        "description": (
+            "Ask the user's private photo library (Immich) a question in plain "
+            "language, e.g. how many photos, which albums, what was taken where or "
+            "when. A local model on the user's machine looks it up and returns a "
+            "short, redacted text answer: no images, people's names, file names, "
+            "links or coordinates. Ask exactly one simple thing per call: split a "
+            "question with several parts into separate calls (the local model can "
+            "drop the second part). Say \"photos\", \"videos\" or \"items\" "
+            "explicitly; album sizes are items (photos + videos)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"question": {"type": "string", "description": "One question about the photo library."}},
+            "required": ["question"],
+        },
     },
-}
+    {
+        "name": "immich_status",
+        "description": (
+            "Health of the user's Immich on this machine: containers, GPU and game "
+            "mode, free disk, job queues with work, the latest folder import and "
+            "album-filing proposal counts. Read-only."
+        ),
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "check_folder",
+        "description": (
+            "Crosscheck a local folder (or Google Takeout export) against Immich "
+            "without changing anything: hashes every file and reports how many "
+            "would upload, how many the server already has, and local duplicates. "
+            "Takes about a minute per 15 GB."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string", "description": "Absolute path of the folder."}},
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "upload_folder",
+        "description": (
+            "Start uploading a local folder to Immich. Only when the user asked for "
+            "this upload. It returns at once: a dialog on the user's desktop shows "
+            "the dry-run summary and nothing uploads until the user clicks Yes. "
+            "Follow up with immich_status (latest import)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string", "description": "Absolute path of the folder."}},
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "propose_albums",
+        "description": (
+            "Group the user's photos that are in no album into proposals for "
+            "existing albums, and return the counts. Nothing changes in Immich: "
+            "the user reviews and applies the proposals themselves "
+            "(`immich albums review`, then `immich albums apply`)."
+        ),
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "game_mode",
+        "description": (
+            "Game mode frees the GPU for games: on unloads the local models, stops "
+            "Immich machine learning and pauses its GPU queues (ask_photos and smart "
+            "search stop working); off restores them. Use on/off only when the user "
+            "asked; status is read-only."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"action": {"type": "string", "enum": ["status", "on", "off"]}},
+            "required": ["action"],
+        },
+    },
+]
+
+# Folders an import must never point at: the library itself and secrets.
+FORBIDDEN = [os.path.realpath(p) for p in (
+    "/mnt/nas/immich",
+    os.path.expanduser("~/.local/share/immich"),
+    os.path.expanduser("~/.config"),
+    os.path.expanduser("~/.local/state"),
+)]
+
+
+def run_cmd(argv, timeout):
+    """Run one of the owner's scripts; (text, is_error)."""
+    if not argv[0]:
+        return ("This tool is not set up on this host.", True)
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout,
+                              stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return ("Timed out after %d s. Ask the user to run it in a terminal "
+                "with the `immich` command." % timeout, True)
+    out = (proc.stdout.strip() + ("\n" + proc.stderr.strip() if proc.stderr.strip() else "")).strip()
+    return (out or "(no output)", proc.returncode != 0)
+
+
+def folder(path):
+    """Validated absolute folder path, or (None, error)."""
+    path = str(path or "").strip()
+    if not path.startswith("/"):
+        return None, "path must be an absolute folder path"
+    real = os.path.realpath(path)
+    if not os.path.isdir(real):
+        return None, "not a folder: " + path
+    for bad in FORBIDDEN:
+        if real == bad or real.startswith(bad + os.sep):
+            return None, "that folder is off limits"
+    return real, None
+
+
+def report_only(text):
+    """Keep immich-go's summary tables; drop log paths and progress lines."""
+    keep = [line for line in text.splitlines() if not line.startswith("immich import: full log")]
+    return "\n".join(keep).strip()
+
+
+def call_tool(name, args):
+    if name == "ask_photos":
+        question = str(args.get("question", "")).strip()
+        return ask_photos(question) if question else ("question is required", True)
+    if name == "immich_status":
+        return run_cmd([STATUS_CMD, "status"], 60)
+    if name == "check_folder":
+        real, err = folder(args.get("path"))
+        if err:
+            return (err, True)
+        text, is_error = run_cmd([IMPORT_CMD, "check", real], 270)
+        return (report_only(text), is_error)
+    if name == "upload_folder":
+        real, err = folder(args.get("path"))
+        if err:
+            return (err, True)
+        if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+            return ("No desktop session here, so the confirmation dialog cannot show. "
+                    "Ask the user to run `immich import upload` in a terminal.", True)
+        unit = "immich-import-%d" % int(time.time())
+        env = ["--setenv=" + k + "=" + os.environ[k] for k in
+               ("WAYLAND_DISPLAY", "DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
+               if os.environ.get(k)]
+        text, is_error = run_cmd(["systemd-run", "--user", "--quiet", "--collect", "--unit=" + unit]
+                                 + env + [IMPORT_CMD, "upload", real], 30)
+        if is_error:
+            return ("Could not start the upload: " + text, True)
+        return ("Started. A dry run is running; then a dialog on the user's desktop asks "
+                "to upload. Nothing uploads until the user clicks Yes. Check "
+                "immich_status (latest import) for the outcome.", False)
+    if name == "propose_albums":
+        text, is_error = run_cmd([ALBUMS_CMD, "propose"], 270)
+        if is_error:
+            return (text, True)
+        summary = "\n".join(line for line in text.splitlines() if not line.startswith("Next:"))
+        return (summary + "\nThe user reviews them with `immich albums review` and "
+                "applies with `immich albums apply`; nothing changes until then.", False)
+    if name == "game_mode":
+        action = str(args.get("action", ""))
+        if action not in ("status", "on", "off"):
+            return ("action must be status, on or off", True)
+        return run_cmd([GAME_CMD, action], 120)
+    return None
 
 
 def reply(msg_id, result=None, error=None):
@@ -502,17 +661,14 @@ def main():
         elif method == "ping":
             reply(msg_id, {})
         elif method == "tools/list":
-            reply(msg_id, {"tools": [TOOL]})
+            reply(msg_id, {"tools": TOOLS})
         elif method == "tools/call":
             params = msg.get("params", {})
-            if params.get("name") != "ask_photos":
+            result = call_tool(params.get("name"), params.get("arguments") or {})
+            if result is None:
                 reply(msg_id, error={"code": -32602, "message": "unknown tool"})
                 continue
-            question = str(params.get("arguments", {}).get("question", "")).strip()
-            if not question:
-                text, is_error = "question is required", True
-            else:
-                text, is_error = ask_photos(question)
+            text, is_error = result
             reply(msg_id, {"content": [{"type": "text", "text": text}], "isError": is_error})
         else:
             reply(msg_id, error={"code": -32601, "message": "method not found"})
@@ -520,8 +676,8 @@ def main():
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--ask"]:
-        # immich-ask CLI: the same checked pipeline, answer kept local.
-        text, is_error = ask_photos(" ".join(sys.argv[2:]).strip() or sys.exit("usage: immich-ask QUESTION"), local=True)
+        # `immich ask`: the same checked pipeline, answer kept local.
+        text, is_error = ask_photos(" ".join(sys.argv[2:]).strip() or sys.exit("usage: immich ask QUESTION"), local=True)
         print(text)
         sys.exit(1 if is_error else 0)
     main()

@@ -1,4 +1,4 @@
-"""immich-albums: file assets that are in no album into albums that exist.
+"""immich albums: file assets that are in no album into albums that exist.
 
   propose  group the key owner's unalbumed assets into events and trips and
            suggest, for each group, the existing album that already holds
@@ -144,9 +144,9 @@ def load():
         with open(FILE) as handle:
             state = json.load(handle)
     except FileNotFoundError:
-        sys.exit("immich-albums: no proposals yet; run 'immich-albums propose' first.")
+        sys.exit("immich albums: no proposals yet; run 'immich albums propose' first.")
     if state.get("version") != 2:
-        sys.exit("immich-albums: proposals are from the old version; run 'immich-albums propose'.")
+        sys.exit("immich albums: proposals are from the old version; run 'immich albums propose'.")
     return state
 
 
@@ -173,7 +173,7 @@ def review_running():
 def refuse_while_review(what):
     if review_running():
         sys.exit(
-            f"immich-albums: a review page is running; stop it (Ctrl-C, or the "
+            f"immich albums: a review page is running; stop it (Ctrl-C, or the "
             f"panel's Stop) before {what}, or it would overwrite the result."
         )
 
@@ -405,7 +405,7 @@ def cmd_propose(args):
         f"{sum(1 for p in shown if p.get('batch'))} of them monthly batches of small groups"
         + (f"; {len(groups) - len(shown)} smaller groups stay in Timeline." if len(groups) > len(shown) else ".")
     )
-    print("Next: immich-albums review")
+    print("Next: immich albums review")
 
 
 # --- Restructuring ----------------------------------------------------------
@@ -971,7 +971,7 @@ class Review(http.server.BaseHTTPRequestHandler):
 
 def cmd_review(args):
     if review_running():
-        sys.exit("immich-albums: a review page is already running: " + review_running()["url"])
+        sys.exit("immich albums: a review page is already running: " + review_running()["url"])
     state = load()
     print("Reading your albums ...", flush=True)
     Review.known = albums()
@@ -982,7 +982,7 @@ def cmd_review(args):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), Review)
     url = f"http://127.0.0.1:{server.server_address[1]}/?t={Review.token}"
     print(f"Review page (this machine only): {url}")
-    print("Changes save as you go. Ctrl-C to stop, then: immich-albums apply", flush=True)
+    print("Changes save as you go. Ctrl-C to stop, then: immich albums apply", flush=True)
     fd = os.open(REVIEW, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as handle:
         json.dump({"pid": os.getpid(), "url": url}, handle)
@@ -1036,7 +1036,7 @@ def cmd_apply(args):
     marked = set(state.get("delete", []))
     todo = [p for p in visible(state) if p["status"] == "approved" and p.get("target")]
     if not todo and not marked:
-        print("Nothing approved or marked to delete. Use 'immich-albums review' first.")
+        print("Nothing approved or marked to delete. Use 'immich albums review' first.")
         return
     known = albums()
     free = {a["id"] for a in unalbumed()}
@@ -1170,7 +1170,7 @@ def move_to_trash(state, marked, free):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="immich-albums", description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(prog="immich albums", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
     pr = sub.add_parser("propose", help="group unalbumed assets and suggest albums")
     pr.add_argument("--min", type=int, default=10, help="smallest group to propose (10)")
@@ -1192,7 +1192,7 @@ def main():
             "status": cmd_status,
         }[args.cmd](args)
     except urllib.error.URLError as err:
-        sys.exit(f"immich-albums: cannot reach Immich or Ollama ({err.reason})")
+        sys.exit(f"immich albums: cannot reach Immich or Ollama ({err.reason})")
 
 
 if __name__ == "__main__":

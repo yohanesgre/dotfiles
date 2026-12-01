@@ -125,7 +125,7 @@
     note (English or Indonesian): an instruction such as "this belongs to &lt;album&gt;", "split per day",
     "merge with the previous group" or "skip", or a question such as "are these in an album yet?". The local model reads it and shows what it
     understood; nothing happens until you confirm. No album is ever created. When done, stop the
-    page and run <code>immich-albums apply</code>: it lists what goes where and asks first.</p>
+    page and run <code>immich albums apply</code>: it lists what goes where and asks first.</p>
   <div id="list"></div>
 </main>
 <dialog id="viewer" aria-label="Photo viewer"></dialog>
@@ -430,7 +430,7 @@ function render() {
     if (p.key in drafts && !serverNote.has(p.key)) c.querySelector("textarea").value = drafts[p.key];
     return c;
   }) : [el("p", { class: "empty" }, data.proposals.length ? "Nothing here. Pick another filter above."
-      : "No proposals. Run immich-albums propose, then reload this page.")]));
+      : "No proposals. Run immich albums propose, then reload this page.")]));
   serverNote.clear();
   if (viewer) drawViewer();
 }
@@ -449,7 +449,7 @@ document.getElementById("viewer").addEventListener("close", () => { viewer = nul
 call("/data").then((d) => { data = d; render(); }).catch((e) => {
   document.getElementById("counts").textContent = "";
   document.getElementById("list").replaceChildren(el("p", { class: "error" },
-    "Could not load proposals (" + e.message + "). Is immich-albums review still running? Use the full link it printed."));
+    "Could not load proposals (" + e.message + "). Is immich albums review still running? Use the full link it printed."));
 });
 </script>
 </body>

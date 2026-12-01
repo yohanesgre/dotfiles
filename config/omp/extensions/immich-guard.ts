@@ -17,14 +17,19 @@ const GUARD = join(homedir(), '.nix-profile', 'bin', 'immich-guard');
 const SHELL_TOOLS = new Set(['bash', 'eval']);
 const PATH_TOOLS = new Set(['read', 'grep', 'find', 'glob']);
 
-function texts(tool: string, input: Record<string, unknown>): string[] {
+// [mode, text]: shell commands are checked by what they run, paths by where
+// they point.
+function texts(tool: string, input: Record<string, unknown>): [string, string][] {
   if (SHELL_TOOLS.has(tool)) {
-    return ['command', 'code', 'input'].map(k => input[k]).filter((v): v is string => typeof v === 'string');
+    return ['command', 'code', 'input']
+      .map(k => input[k])
+      .filter((v): v is string => typeof v === 'string')
+      .map(v => ['check', v]);
   }
   if (PATH_TOOLS.has(tool)) {
-    const out: string[] = [];
-    for (const k of ['path', '_path', 'file_path']) if (typeof input[k] === 'string') out.push(input[k] as string);
-    if (Array.isArray(input.paths)) for (const v of input.paths) if (typeof v === 'string') out.push(v);
+    const out: [string, string][] = [];
+    for (const k of ['path', '_path', 'file_path']) if (typeof input[k] === 'string') out.push(['path', input[k] as string]);
+    if (Array.isArray(input.paths)) for (const v of input.paths) if (typeof v === 'string') out.push(['path', v]);
     return out;
   }
   return [];
@@ -32,8 +37,8 @@ function texts(tool: string, input: Record<string, unknown>): string[] {
 
 export default function immichGuard(pi: ExtensionAPI): void {
   pi.on('tool_call', event => {
-    for (const text of texts(event.toolName, event.input)) {
-      const r = spawnSync(GUARD, ['check'], { input: text, encoding: 'utf8', timeout: 10_000 });
+    for (const [mode, text] of texts(event.toolName, event.input)) {
+      const r = spawnSync(GUARD, [mode], { input: text, encoding: 'utf8', timeout: 10_000 });
       if (r.error) return undefined; // no guard on this host
       if (r.status === 2) {
         return { block: true, reason: (r.stderr || 'Blocked by immich-guard.').trim() };

@@ -7,8 +7,8 @@ import org.kde.plasma.extras as PlasmaExtras
 import org.kde.plasma.plasma5support as P5Support
 import org.kde.kirigami as Kirigami
 
-// Panel popup for `immich-albums` (home/modules/local-llm): counts from
-// `immich-albums status`, and buttons for propose, the review page and apply.
+// Panel popup for `immich albums` (home/modules/local-llm): counts from
+// `immich albums status`, and buttons for propose, the review page and apply.
 // @panel@ is replaced by the Nix build with the helper's absolute path, since
 // plasmashell's PATH has no ~/.nix-profile/bin. Apply opens in a terminal:
 // its y/N questions are answered there, never from here.
@@ -64,10 +64,10 @@ PlasmoidItem {
 
     compactRepresentation: MouseArea {
         id: compact
-        // Same footprint as the system tray icons and the game-mode toggle
+        // Same footprint as the system tray icons and the game mode toggle
         // beside it; without these the icon stretches to the panel height.
         // A small gap on each side, about the system tray's own spacing, so it
-        // does not crowd the game-mode toggle next to it.
+        // does not crowd the game mode toggle next to it.
         readonly property int iconSize: Kirigami.Units.iconSizes.smallMedium
         Layout.minimumWidth: iconSize + Kirigami.Units.smallSpacing * 2
         Layout.preferredWidth: iconSize + Kirigami.Units.smallSpacing * 2

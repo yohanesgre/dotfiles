@@ -1,124 +1,193 @@
 """Immich privacy guard for agent harnesses (omp, opencode, Claude Code).
 
-Cloud agents must reach Immich only through the local tools (ask_photos,
-immich-chat, immich-ask, immich-albums, immich-import, game-mode, the
-immich-ops queues script). A shell lets them bypass that: read the
-all-permission key, curl the API, query Postgres. This checker refuses such
-commands and paths before the harness runs them.
+Cloud agents reach Immich only through the immich-private MCP tools
+(ask_photos, immich_status, check_folder, upload_folder, propose_albums,
+game_mode). This checker refuses every other way in before the harness runs
+it: the owner's `immich` command and its old script names, the API, the
+containers and units, the database, the key and env files, and the library
+on disk.
+
+Shell commands are checked by what they run, not by what they mention: each
+pipeline segment is unwrapped (env, sudo, timeout, nix shell -c, bash -c,
+$(...)) down to the program and its arguments, so a grep over these docs
+passes while `immich status` does not. File paths (any command argument, and
+the Read/Grep/Glob tools) are checked against the protected locations.
 
 It catches drift, not an adversary: anything the user can run, an agent with
-a shell can obfuscate (base64, a script file written first). The rules match
-command text, so a command that only mentions a protected path (grep in a
-doc) is refused too; agents use their structured Read/Grep tools on docs.
+a shell can obfuscate, because every agent runs as the same user.
 
 Usage:
-  immich-guard check        command or path on stdin; exit 2 + reason if blocked
-  immich-guard claude-hook  Claude Code PreToolUse JSON on stdin; exit 2 blocks
+  immich-guard check        command on stdin; exit 2 + reason if refused
+  immich-guard path         one path on stdin; exit 2 + reason if refused
+  immich-guard claude-hook  Claude Code PreToolUse JSON on stdin; exit 2 refuses
 """
 
 import json
+import os
 import re
+import shlex
 import sys
 
-LOCAL = (
-    "Use the local tools instead: ask_photos (immich-private) for library "
-    "questions, `immich-import check|upload DIR` for crosschecks and imports, "
-    "`immich-albums`, `game-mode`, the immich-ops `scripts/queues.sh`, or "
-    "the admin UI. See the immich-ops skill."
+USE_MCP = (
+    "Agents reach Immich only through the immich-private MCP tools: ask_photos "
+    "(questions about the library), immich_status, check_folder, upload_folder, "
+    "propose_albums, game_mode. If none fits, tell the user what you need."
 )
 
-# (pattern, reason). Case-insensitive, matched anywhere in the text.
-RULES = [
-    (
-        r"\.config/immich\b|immich/api\.key|immich\.env\b",
-        "The Immich key and env files are read only by the local tools.",
-    ),
-    (
-        r"\.env\.toml(?!\.example)",
-        ".env.toml holds every real secret; agents never read it.",
-    ),
-    (
-        r"IMMICH_(API_KEY|DB_PASSWORD)\b",
-        "Immich secrets stay with the local tools.",
-    ),
-    (
-        r"x-api-key",
-        "Agents never call the Immich API with a key.",
-    ),
-    (
-        r"immich-mcp-keyfile|immich-library-mcp",
-        "The raw Immich MCP server is for the local photo agent only.",
-    ),
-    (
-        r"(?<![\w-])immich-go(?![\w-])",
-        "Run imports and crosschecks through `immich-import`, which holds the key itself.",
-    ),
-    (
-        r"/mnt/nas/immich|\.local/share/immich",
-        "Immich originals, thumbnails and the database are off limits to agents.",
-    ),
-    (
-        r"\b(psql|pg_dump|pg_dumpall)\b[^\n]*immich|immich[^\n]*\b(psql|pg_dump|pg_dumpall)\b",
-        "Agents never query the Immich database.",
-    ),
+# Protected locations, matched in any path or command argument.
+PATHS = [
+    (r"\.config/immich\b|immich/api\.key|immich\.env\b", "the Immich key and env files"),
+    (r"\.env\.toml(?!\.example)", ".env.toml, which holds every real secret"),
+    (r"/mnt/nas/immich|\.local/share/immich", "the Immich library, thumbnails and database"),
+    (r"\.local/state/(immich-import|immich-albums|game-mode)\b", "the Immich tools' state"),
 ]
 
-API_HOST = re.compile(r":2283\b|photos\.yohanesgre\.com", re.I)
-# Health checks stay open; every other API path is refused.
-API_PATH = re.compile(r"/api/(?!server/(?:ping|version)\b)", re.I)
+# Programs an agent may not run at all.
+PROGRAMS = {
+    "immich", "immich-ask", "immich-chat", "immich-import", "immich-albums",
+    "immich-albums-panel", "game-mode", "queues.sh", "immich-ops", "immich-go",
+    "immich-mcp-keyfile", "immich-ask-mcp", "immich-library-mcp",
+    "psql", "pg_dump", "pg_dumpall", "redis-cli",
+}
+# Programs refused when an argument names Immich.
+SCOPED = {"docker", "podman", "systemctl", "journalctl", "systemd-run", "kill", "pkill"}
+HTTP = {"curl", "wget", "http", "https", "xh", "httpie", "aria2c"}
+HOSTS = re.compile(r":2283\b|photos\.yohanesgre\.com|immich_server", re.I)
+INTERP = r"^(python[0-9.]*|node|bun|deno|perl|ruby|php|lua|osascript)$"
+# Commands that run another command: (name, number of option args to skip).
+WRAPPERS = {"env", "sudo", "doas", "nice", "nohup", "exec", "command", "time",
+            "setsid", "stdbuf", "ionice", "chronic", "unbuffer", "xargs", "watch"}
+SHELLS = {"bash", "sh", "zsh", "dash", "fish"}
 
-# docker/podman verbs that reach inside a container or dump its env.
-DOCKER = re.compile(r"\b(docker|podman)\b", re.I)
-DOCKER_VERB = re.compile(r"\b(exec|cp|inspect|run|commit|export|save|diff|config|attach)\b", re.I)
-DOCKER_OK = re.compile(r"^\s*docker\s+exec\s+immich_server\s+nvidia-smi(\s+-L)?\s*$", re.I)
 
-
-def check(text: str) -> str | None:
-    for pat, reason in RULES:
+def path_reason(text):
+    for pat, what in PATHS:
         if re.search(pat, text, re.I):
-            return reason
-    if API_HOST.search(text) and API_PATH.search(text):
-        return "Agents never call the Immich API; only /api/server/ping and /api/server/version are open."
-    for seg in re.split(r"[|;&\n]+", text):
-        if (
-            DOCKER.search(seg)
-            and DOCKER_VERB.search(seg)
-            and re.search("immich", seg, re.I)
-            and not DOCKER_OK.match(seg)
-        ):
-            return "Agents never exec into, copy from, or inspect the Immich containers."
+            return "Refused, off limits to agents: " + what + "."
     return None
 
 
-def texts_from_claude(payload: dict) -> list[str]:
+def tokens(text):
+    lex = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>")
+    lex.whitespace_split = True
+    lex.commenters = ""
+    try:
+        return list(lex)
+    except ValueError:
+        return text.split()
+
+
+def segments(text):
+    seg = []
+    for tok in tokens(text):
+        if tok and set(tok) <= set(";&|()<>"):
+            if seg:
+                yield seg
+            seg = []
+        else:
+            seg.append(tok)
+    if seg:
+        yield seg
+
+
+def unwrap(seg):
+    """Drop VAR=val prefixes and wrapper commands; return [program, *args]."""
+    i = 0
+    while i < len(seg):
+        tok = seg[i]
+        base = os.path.basename(tok)
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tok):
+            i += 1
+        elif base in WRAPPERS:
+            i += 1
+            while i < len(seg) and seg[i].startswith("-"):
+                i += 1
+        elif base == "timeout":
+            i += 1
+            while i < len(seg) and (seg[i].startswith("-") or re.match(r"^\d", seg[i])):
+                i += 1
+        elif base == "nix" and i + 1 < len(seg) and seg[i + 1] in ("shell", "run", "develop"):
+            rest = seg[i + 2:]
+            if "-c" in rest:
+                i = i + 2 + rest.index("-c") + 1
+            elif "--command" in rest:
+                i = i + 2 + rest.index("--command") + 1
+            else:
+                return seg[i:]
+        else:
+            return seg[i:]
+    return []
+
+
+def check(text, depth=0):
+    reason = path_reason(text)
+    if reason:
+        return reason
+    if depth > 4:
+        return None
+    # $(...) and `...` run too.
+    for inner in re.findall(r"\$\(([^()]*)\)|`([^`]*)`", text):
+        r = check(inner[0] or inner[1], depth + 1)
+        if r:
+            return r
+    for seg in segments(text):
+        argv = unwrap(seg)
+        if not argv:
+            continue
+        prog = os.path.basename(argv[0])
+        args = argv[1:]
+        joined = " ".join(args)
+        if prog in SHELLS and "-c" in args:
+            idx = args.index("-c")
+            if idx + 1 < len(args):
+                r = check(args[idx + 1], depth + 1)
+                if r:
+                    return r
+            continue
+        if prog in PROGRAMS or (prog.startswith("immich-") and prog != "immich-guard"):
+            return "Refused: agents do not run `%s`." % prog
+        if any(a.endswith("#immich-go") for a in args):
+            return "Refused: agents do not run immich-go."
+        if prog in SCOPED and re.search(r"immich", joined, re.I):
+            return "Refused: agents do not touch the Immich containers or units."
+        if prog in HTTP and HOSTS.search(joined):
+            return "Refused: agents do not call the Immich API."
+        # A script that talks HTTP itself: host plus an API path or the header.
+        if re.match(INTERP, prog) and HOSTS.search(text) and re.search(r"/api/|x-api-key", text, re.I):
+            return "Refused: agents do not call the Immich API."
+    return None
+
+
+def texts_from_claude(payload):
     inp = payload.get("tool_input") or {}
     if not isinstance(inp, dict):
         return []
-    tool = payload.get("tool_name", "")
-    if tool == "Bash":
-        return [str(inp.get("command", ""))]
-    # Read, Grep, Glob, LS, NotebookRead: check paths only, never patterns or
+    if payload.get("tool_name") == "Bash":
+        return [("cmd", str(inp.get("command", "")))]
+    # Read, Grep, Glob, LS, NotebookRead: paths only, never patterns or
     # file contents (editing these docs must stay possible).
-    return [str(inp[k]) for k in ("file_path", "path", "notebook_path") if inp.get(k)]
+    return [("path", str(inp[k])) for k in ("file_path", "path", "notebook_path") if inp.get(k)]
 
 
-def main() -> int:
+def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "check"
     raw = sys.stdin.read()
     if mode == "claude-hook":
         try:
-            texts = texts_from_claude(json.loads(raw))
+            items = texts_from_claude(json.loads(raw))
         except (ValueError, AttributeError):
             return 0
     elif mode == "check":
-        texts = [raw]
+        items = [("cmd", raw)]
+    elif mode == "path":
+        items = [("path", raw.strip())]
     else:
         print(__doc__, file=sys.stderr)
         return 64
-    for t in texts:
-        reason = check(t)
+    for kind, text in items:
+        reason = path_reason(text) if kind == "path" else check(text)
         if reason:
-            print(f"Blocked by immich-guard: {reason} {LOCAL}", file=sys.stderr)
+            print("immich-guard: " + reason + " " + USE_MCP, file=sys.stderr)
             return 2
     return 0
 

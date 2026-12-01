@@ -23,8 +23,9 @@ let
     exec ${pkgs.python3}/bin/python3 -I ${./immich-guard.py} "$@"
   '';
 
-  # `immich-import check|upload DIR`: immich-go with the key read here, never
-  # by the caller; uploads need a Yes in a desktop dialog. See the script.
+  # `immich import check|upload DIR` (the `immich` command lives in
+  # home/modules/local-llm): immich-go with the key read here, never by the
+  # caller; uploads need a Yes in a desktop dialog. Not on PATH by itself.
   immichImport = pkgs.writeShellScriptBin "immich-import" ''
     export IMMICH_GO=${pkgs.immich-go}/bin/immich-go
     export IMMICH_PORT=${toString cfg.port}
@@ -254,13 +255,18 @@ in
       default = "/mnt/nas";
       description = "NAS filesystem holding the Immich originals.";
     };
+
+    importCommand = lib.mkOption {
+      type = lib.types.str;
+      readOnly = true;
+      internal = true;
+      default = "${immichImport}/bin/immich-import";
+      description = "Store path of the import script, for `immich import` and the MCP tools.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
-    home.packages = [
-      immichGuard
-      immichImport
-    ];
+    home.packages = [ immichGuard ];
 
     # Claude Code: a PreToolUse hook on Bash and the file-reading tools runs
     # immich-guard (exit 2 refuses the call). ~/.claude/settings.json is

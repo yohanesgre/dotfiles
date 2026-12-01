@@ -11,10 +11,15 @@ const GUARD = join(homedir(), ".nix-profile", "bin", "immich-guard")
 const SHELL_TOOLS = new Set(["bash", "shell"])
 const PATH_TOOLS = new Set(["read", "grep", "glob", "list"])
 
-function texts(tool: string, args: Record<string, unknown>): string[] {
-  if (SHELL_TOOLS.has(tool)) return typeof args.command === "string" ? [args.command] : []
+// [mode, text]: shell commands are checked by what they run, paths by where
+// they point.
+function texts(tool: string, args: Record<string, unknown>): [string, string][] {
+  if (SHELL_TOOLS.has(tool)) return typeof args.command === "string" ? [["check", args.command]] : []
   if (PATH_TOOLS.has(tool)) {
-    return ["filePath", "path", "file_path"].map((k) => args[k]).filter((v): v is string => typeof v === "string")
+    return ["filePath", "path", "file_path"]
+      .map((k) => args[k])
+      .filter((v): v is string => typeof v === "string")
+      .map((v): [string, string] => ["path", v])
   }
   return []
 }
@@ -22,8 +27,8 @@ function texts(tool: string, args: Record<string, unknown>): string[] {
 const ImmichGuard = async () => ({
   "tool.execute.before": async (input: { tool: string }, output: { args?: Record<string, unknown> }) => {
     const tool = String(input?.tool ?? "").toLowerCase()
-    for (const text of texts(tool, output?.args ?? {})) {
-      const r = spawnSync(GUARD, ["check"], { input: text, encoding: "utf8", timeout: 10_000 })
+    for (const [mode, text] of texts(tool, output?.args ?? {})) {
+      const r = spawnSync(GUARD, [mode], { input: text, encoding: "utf8", timeout: 10_000 })
       if (r.error) return // no guard on this host
       if (r.status === 2) throw new Error((r.stderr || "Blocked by immich-guard.").trim())
     }

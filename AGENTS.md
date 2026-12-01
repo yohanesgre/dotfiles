@@ -145,10 +145,20 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   `immich-go` per top-level folder, one album each, into both accounts
   (duplicate contents deduped). The Nextcloud copy is retained for 30 days,
   then removed by a follow-up; Nextcloud keeps documents only.
-- Imports and crosschecks: `immich-import check <folder>` (read-only dry run:
+- Two entry points (2026-12-01, replacing seven separate scripts). The owner
+  runs one command, `immich` (`home/modules/local-llm`): `ask`, `chat`,
+  `import check|upload`, `albums propose|review|apply|status`,
+  `game on|off|status`, `status`, `queues [all] | pause|resume QUEUE...`;
+  `immich` with no argument prints the list. The scripts behind it are not
+  on PATH by themselves. Cloud agents (omp, opencode, Claude Code) get only
+  the `immich-private` MCP server and its six tools: `ask_photos`,
+  `immich_status`, `check_folder`, `upload_folder`, `propose_albums`,
+  `game_mode`; `immich-guard` refuses every shell route (details under
+  "Privacy boundary" below).
+- Imports and crosschecks: `immich import check <folder>` (read-only dry run:
   what would upload, what the server already has, local duplicates) and
-  `immich-import upload <folder>` (`home/modules/immich/immich-import.sh`).
-  It runs the pinned `immich-go` with the key read by the script itself
+  `immich import upload <folder>` (`home/modules/immich/immich-import.sh`;
+  agents: `check_folder`, `upload_folder`). It runs the pinned `immich-go` with the key read by the script itself
   (passed through a temporary 0600 config under `~/.config/immich`, never on
   the command line), picks `from-google-photos --include-unmatched
   --takeout-tag=false` when the folder has JSON sidecars and `from-folder`
@@ -156,8 +166,10 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   immich-go pauses five queues and then resumes them all, which undoes any
   deliberate pause and starts ML jobs while game mode has the ML container
   stopped. `upload` shows the dry-run summary in a KDE dialog and uploads
-  only on Yes there, so an agent cannot approve its own upload. Logs:
-  `~/.local/state/immich-import/` (0600).
+  only on Yes there, so an agent cannot approve its own upload;
+  `upload_folder` starts it as a transient user unit and returns at once.
+  Logs: `~/.local/state/immich-import/` (0600); `last.txt` there holds the
+  latest run's outcome and summary, which `immich status` shows.
 - Accounts: the admin account and one second family account (see the Immich
   admin UI for their emails; never write them into this repo, it is public).
   Passwords were rotated after the first login and the bootstrap file removed;
@@ -172,8 +184,9 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
 - One Immich API key: `IMMICH_API_KEY` (or `[immich] API_KEY`) in
   `.env.toml`, rendered on switch to `~/.config/immich/api.key` (0600) by
   `home/modules/immich`. Every local tool reads that file: the photo MCP
-  (`immich-mcp-keyfile`), `ask_photos`' name redaction, `game-mode` and the
-  storage migration timer. The
+  (`immich-mcp-keyfile`), `ask_photos`' name redaction, `immich import`,
+  `immich game`, `immich status`/`queues` and the storage migration timer.
+  The
   key in use is the admin key with `all` permissions (the user's choice,
   2026-12-01), so every one of those tools, and anything that can read the
   file, has full access including deletes. The tools only need 21: the read
@@ -185,40 +198,45 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   `config/zsh/extra.zsh`), so only those tools hold it. It is the only key
   on the instance; the bootstrap `migration` and `mcp-readonly` keys were
   deleted on 2026-12-01.
-- Privacy boundary for cloud agents: the default omp and opencode profiles get
-  `immich-private` (`immich-ask-mcp`, `home/modules/local-llm/immich-ask-mcp.py`,
-  desktop only) instead of the raw tools. Cloud agents never call the API,
-  read `api.key` or `.env.toml`, exec into the containers, query Postgres, or
-  read `/mnt/nas/immich` or `~/.local/share/immich`, not even for
-  maintenance: the local tools (`ask_photos`, `immich-chat`, `immich-ask`,
-  `immich-albums`, `immich-import`, `game-mode`, the immich-ops
-  `scripts/queues.sh`, admin UI) are the only entry points. If none of them
-  can do a task, the agent says so and stops; it does not reimplement the
-  tool with the API.
+- Privacy boundary for cloud agents: omp, opencode and Claude Code get the
+  `immich-private` MCP server (`immich-ask-mcp`,
+  `home/modules/local-llm/immich-ask-mcp.py`, desktop only; Claude Code's is
+  registered at user scope by `home/modules/local-llm` on switch) and no
+  other way into Immich. Its tools: `ask_photos` (below); `immich_status`
+  (`immich status`); `check_folder` and `upload_folder` (`immich import`,
+  absolute folder paths only, never the library, `~/.config` or
+  `~/.local/state`); `propose_albums` (`immich albums propose`, returns
+  counts); `game_mode` (`status`, or `on`/`off` when the user asks). They
+  return summaries: counts, states, the folder path the agent gave, no
+  asset names. If none fits, the agent says what it needs and stops.
   Enforced by `immich-guard` (`home/modules/immich/immich-guard.py`): the
   omp extension `config/omp/extensions/immich-guard.ts`, the opencode plugin
   `config/opencode/plugins/immich-guard.ts` and a Claude Code `PreToolUse`
-  hook (added to `~/.claude/settings.json` on switch) pipe every shell
-  command and file path through it and refuse a match: the key and env
-  files, `.env.toml`, `x-api-key`, any `/api/` path on `:2283` or
-  `photos.yohanesgre.com` except `server/ping` and `server/version`,
-  `docker exec/cp/inspect/run/config` on an `immich` container (except
-  `docker exec immich_server nvidia-smi`), `psql`, raw `immich-go` and
-  `immich-mcp-keyfile`, and the library and data paths. It matches command
-  text, so a command that only mentions those paths (a `grep` over these
-  docs) is refused too; use the structured Read/Grep tools on docs. It
-  catches drift, not an adversary: an obfuscated command passes, since every
-  agent runs as this user. Hosts without Immich have no `immich-guard` and
-  the extension and plugin allow everything there. Added 2026-12-01 after a
-  cloud model, told to use `ask_photos`, crosschecked a folder through the
-  API, uploaded files and edited an asset date with `curl`, and queried
-  Postgres. Its one tool, `ask_photos`, runs
-  `immich-chat -p` locally and redacts the reply (known people/user names,
+  hook (added to `~/.claude/settings.json` on switch) send every shell
+  command (`check`) and file path (`path`) through it. Commands are checked
+  by what they run: each pipeline segment is unwrapped (`env`, `sudo`,
+  `timeout`, `nix shell -c`, `bash -c`, `$(...)`) to its program, and it
+  refuses `immich` and every `immich-*` program and old script name,
+  `immich-go`, `psql`/`pg_dump`/`redis-cli`, `docker`/`podman`/`systemctl`/
+  `journalctl`/`systemd-run` with an Immich argument, `curl`/`wget` (and
+  scripts in python, node and the like) aimed at `:2283` or
+  `photos.yohanesgre.com`. Any command or path naming the key and env
+  files, `.env.toml`, `/mnt/nas/immich`, `~/.local/share/immich` or the
+  tools' state folders is refused too. A command that only mentions these
+  names (a `grep` over this file) passes. It catches drift, not an
+  adversary: an obfuscated command passes, since every agent runs as this
+  user. Hosts without Immich have no `immich-guard` and the extension and
+  plugin allow everything there. Added 2026-12-01 after a cloud model, told
+  to use `ask_photos`, crosschecked a folder through the API, uploaded files
+  and edited an asset date with `curl`, and queried Postgres; narrowed the
+  same day to the MCP tools only.
+  `ask_photos` runs
+  `immich chat -p` locally and redacts the reply (known people/user names,
   file names, paths, links, UUIDs, emails, coordinates) before returning it;
   no images cross. It refuses while game mode is on. Still exposed: whatever
   the redacted answer says (counts, dates, albums, places), the question
   itself (to the cloud agent, and to TypeSafe for Jev's labels — also from
-  `immich-ask`), and anything a cloud agent with a shell can still read as
+  `immich ask`), and anything a cloud agent with a shell can still read as
   this user by getting past `immich-guard` (`/mnt/nas/immich`, `api.key` — an
   all-permission key). omp -p reads piped
   stdin, so the server runs it with stdin `/dev/null`; without that it hangs
@@ -231,7 +249,7 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
      splitter (qwen3.5 via Ollama structured output, thinking off, ~1–4 s);
      no key, offline, an API error or `IMMICH_ASK_JEV=0` falls back to it
      entirely.
-  2. Answer each part in its own `immich-chat -p --mode json` run, so a
+  2. Answer each part in its own `immich chat -p --mode json` run, so a
      second part cannot be dropped.
   3. Check each answer, at most one retry with the problem named: every
      number of two or more digits must occur in a tool result or the
@@ -243,12 +261,12 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
      are flagged in the reply. The checks catch invented numbers and wrong
      count sources, not a real number pinned to the wrong album.
   The whole question shares a 280 s budget (`IMMICH_ASK_BUDGET`, each run
-  ≤ 140 s) to stay inside the clients' 300 s tool timeout. `immich-ask
+  ≤ 140 s) to stay inside the clients' 300 s tool timeout. `immich ask
   "question"` runs the same pipeline from a terminal and prints the answer
   without the cloud policy or redaction. Measured 2026-12-01 on nine trap
   questions × 3 (photos vs items, two-part questions, city vs country,
   English): 26/27, ~22 s per question; before the source check 23/27.
-- Local model: `immich-chat` runs `omp --profile immich --tools= --offline
+- Local model: `immich chat` runs `omp --profile immich --tools= --offline
   --no-rules --no-skills --no-extensions` from `~/.omp/profiles/immich/agent/work`
   — the local photo agent. The isolated profile has no cloud auth and its
   model roles are all local. The model is `qwen3.5-immich:2b`: `qwen3.5:2b-q4_K_M`
@@ -260,7 +278,7 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   Ollama ≥ 0.40 rejects an over-long request with a 400 (0.23 silently
   truncated it, part of why the earlier `qwen3:1.7b` answers were poor).
   Hybrid attention keeps it cheap: **~2.66 GB VRAM** loaded at 32k (2.52 GB at
-  16k; nvidia-smi delta, projector included), 100 % GPU. `immich-chat` replaces
+  16k; nvidia-smi delta, projector included), 100 % GPU. `immich chat` replaces
   omp's coding prompt with `home/modules/local-llm/immich-system.md`: a
   numbers-only-from-tools rule, a tool cheat sheet with example calls, the
   photos/videos/items distinction (album sizes are items; photo counts need
@@ -273,7 +291,7 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   default sampling stays (temperature 0.6 / presence_penalty 0 scored no
   better). Its own slips (a photo question answered with the item count, a
   dropped second part) are what the `ask_photos` pipeline above catches;
-  `immich-chat` itself has no such checks, and the `ask_photos` description
+  `immich chat` itself has no such checks, and the `ask_photos` description
   still tells cloud agents to ask one thing per call. Check counts that
   matter. The profile (`~/.omp/profiles/immich/agent`, generated by
   `home/modules/local-llm`) loads only the Immich MCP server and no built-in
@@ -301,8 +319,9 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   ~2.7 GB for `qwen3.5-immich:2b`, so with both resident the 6 GB card sits near
   ~5.7 GB; Ollama keep-alive is 5 m so it frees up between chats. The CUDA
   image is 7.5 GB — root SSD is tight (~14 GB free after pulling it).
-- Album filing: `immich-albums propose|review|apply` (from
-  `home/modules/local-llm`, `immich-albums.py` + `immich-albums.html`) files
+- Album filing: `immich albums propose|review|apply` (from
+  `home/modules/local-llm`, `immich-albums.py` + `immich-albums.html`;
+  agents may run only `propose`, through `propose_albums`) files
   the key owner's assets that are in no album into albums that already
   exist. It never creates an album on its own, and never renames or deletes
   one: the user decides which albums exist. The one way to make an album is
@@ -371,9 +390,10 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   merges and splits are redone from the rules.
 - Albums panel: plasmoid `com.yohanes.immichalbums`
   (`home/modules/local-llm/plasmoid-albums`), copied into
-  `~/.local/share/plasma/plasmoids` like the game-mode one. Its popup shows
-  the counts from `immich-albums status` (JSON from the local state file,
-  no Immich call) and runs `immich-albums-panel`: Propose, Review (starts
+  `~/.local/share/plasma/plasmoids` like the game mode one. Its popup shows
+  the counts from `immich albums status` (JSON from the local state file,
+  no Immich call) and runs `immich albums panel ACTION` through the profile
+  path: Propose, Review (starts
   the page as the transient user unit `immich-albums-review` and opens it),
   Stop review, and Apply (opens `apply` in ghostty, else konsole, so its y/N
   questions are answered there). The icon turns green while a review page
@@ -381,7 +401,7 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   state dir and removes it on Ctrl-C or SIGTERM; `propose` and `apply`
   refuse while it exists, since the page would overwrite their result with
   its in-memory copy.
-- Gaming: `game-mode on|off|status` (from `home/modules/local-llm`) frees the
+- Gaming: `immich game on|off|status` (agents: `game_mode`) frees the
   GPU on demand. `on` unloads every Ollama model, stops
   `immich_machine_learning` (its idle CUDA context alone holds ~0.8 GB) and,
   with the shared Immich key (`queue.read` + `queue.update`), pauses
@@ -390,13 +410,13 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   `~/.local/state/game-mode/paused`, and `off` resumes just those, so a
   backlog paused on purpose stays paused. The gallery stays up, but smart
   search fails while it is on. Without a key, ML jobs queued meanwhile fail
-  and need a "Missing" re-run. `immich-chat`
+  and need a "Missing" re-run. `immich chat`
   refuses to start in game mode and unloads its model on exit. Restarting
   `immich.service` (e.g. a switch that changes it) brings the ML container
-  back, so re-run `game-mode on`.
+  back, so re-run `immich game on`.
 - Panel toggle: plasmoid `com.yohanes.gamemode`
   (`home/modules/local-llm/plasmoid`), placed in the top panel left of the
-  system tray. Click toggles game mode; the gamepad turns green when it is on,
+  system tray. Click runs `immich game on|off` through the profile path; the gamepad turns green when it is on,
   the tooltip shows ML/Ollama/VRAM (polled every 15 s). It is copied, not
   linked, into `~/.local/share/plasma/plasmoids`: store files have mtime 1970,
   so plasmashell's QML disk cache would keep the first build. After changing
