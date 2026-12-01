@@ -110,6 +110,7 @@
   <div class="bar">
     <h1>Album review</h1>
     <span class="counts" id="counts">Loading proposals ...</span>
+    <button type="button" id="reload" title="Pick up albums made or removed in Immich">Reload albums</button>
     <div class="filters" role="group" aria-label="Show">
       <button data-f="pending" aria-pressed="true">To review</button>
       <button data-f="approved" aria-pressed="false">Approved</button>
@@ -135,7 +136,7 @@ const lastClick = {}, mode = {};
 let viewer = null; // { key, id } while the full-screen viewer is open
 let viewerKeys = null;
 document.addEventListener("keydown", (ev) => { if (viewer && viewerKeys) viewerKeys(ev); });
-const expanded = new Set(), busy = new Set(), errors = {}, serverNote = new Set();
+const expanded = new Set(), busy = new Set(), errors = {}, serverNote = new Set(), notices = {};
 
 async function call(path, body) {
   const res = await fetch(q(path), body ? {
@@ -147,11 +148,12 @@ async function call(path, body) {
 }
 
 async function post(p, path, body = {}) {
-  busy.add(p.key); delete errors[p.key]; render();
+  busy.add(p.key); delete errors[p.key]; delete notices[p.key]; render();
   try {
     const out = await call(path, { key: p.key, ...body });
     data = out;
     if (out.error) errors[p.key] = out.error;
+    if (out.created) notices[p.key] = `Created the album "${out.created.name}" and picked it for this group.`;
     // After a merge or split the server's note is the one to show.
     if (path !== "/note") serverNote.add(p.key);
   } catch (e) { errors[p.key] = e.message; }
@@ -189,8 +191,31 @@ function planLines(plan) {
 
 function planNotes(plan) {
   const out = [];
-  if (plan.unknown_album) out.push(`The note names "${plan.unknown_album}", which is not one of your albums. Nothing is created; pick an existing album.`);
+  if (plan.unknown_album) out.push(`The note names "${plan.unknown_album}", which is not one of your albums. Pick an existing album, or make it with New album.`);
   return out;
+}
+
+// The only way an album is created: the owner types the name and confirms.
+// It is made in Immich at once (empty) and picked for this group; the
+// group's photos go in when apply runs.
+function newAlbum(p, suggested = "") {
+  const raw = prompt("Name of the new album:", suggested);
+  if (raw == null) return;
+  const name = raw.replace(/[\/\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100);
+  if (!name) return;
+  if (data.albums.some((a) => a.name.toLowerCase() === name.toLowerCase())) {
+    errors[p.key] = `An album called "${name}" already exists; pick it in the list.`; render(); return;
+  }
+  if (!confirm(`Create the album "${name}" in Immich now?\n\nIt starts empty and is picked for this group; ` +
+      `the photos go in when you run apply. Its name becomes a folder on disk.`)) return;
+  post(p, "/album", { name });
+}
+
+async function reloadAlbums(btn) {
+  btn.disabled = true; btn.textContent = "Reloading …";
+  try { data = await call("/reload", {}); render(); }
+  catch (e) { alert("Could not reload albums: " + e.message); }
+  btn.disabled = false; btn.textContent = "Reload albums";
 }
 
 function card(p) {
@@ -227,7 +252,12 @@ function card(p) {
     const lines = planLines(p.plan);
     plan = el("div", { class: "plan", role: "region", "aria-label": "What the model understood" },
       p.plan.answer ? el("p", {}, el("strong", {}, "Answer: "), p.plan.answer) : null,
-      lines.length || !p.plan.answer ? el("p", {}, !p.plan.understood
+      p.plan.new_album != null ? el("p", {},
+        "Notes never create albums; that stays your decision. Use New album to make one.") : null,
+      p.plan.new_album != null ? el("div", { class: "actions" }, el("button", { type: "button", class: "primary",
+        disabled: working, onclick: () => newAlbum(p, p.plan.new_album || "") },
+        p.plan.new_album ? `New album "${p.plan.new_album}"…` : "New album…")) : null,
+      p.plan.new_album == null && (lines.length || !p.plan.answer) ? el("p", {}, !p.plan.understood
         ? "The local model could not map the whole note. Edit the note, or pick the album yourself."
         : "It will do this when you confirm:") : null,
       lines.length ? el("ul", {}, ...lines.map((l) => el("li", {}, l))) : null,
@@ -245,7 +275,8 @@ function card(p) {
       el("span", {}, p.count + " items" + (p.videos ? ", " + p.videos + " videos" : "") +
         (out.size ? `, ${out.size} left out` : "") + (doomed.size ? `, ${doomed.size} to delete` : "")),
       el("span", {}, p.away ? "away from home" : "at home")),
-    el("div", { class: "row" }, el("label", {}, "Album"), select),
+    el("div", { class: "row" }, el("label", {}, "Album"), select,
+      el("button", { type: "button", disabled: working, onclick: () => newAlbum(p) }, "New album…")),
     cands.length > 1 ? el("div", { class: "cands" },
       el("span", { class: "small" }, `${cands.length} albums have photos from these days:`),
       ...cands.map((c) => el("button", { type: "button", disabled: working,
@@ -263,6 +294,7 @@ function card(p) {
       data.game_mode ? el("span", { class: "small" }, "Game mode is on: pick the album yourself.") : null),
     plan,
     errors[p.key] ? el("p", { class: "warn", role: "alert" }, errors[p.key]) : null,
+    notices[p.key] ? el("p", { class: "small", role: "status" }, notices[p.key]) : null,
     el("div", { class: "mode", role: "group", "aria-label": "What a click on a photo does" },
       el("span", { class: "small" }, "Click a photo to:"),
       el("button", { type: "button", "aria-pressed": String(clickMode === "view"),
@@ -401,6 +433,7 @@ for (const b of document.querySelectorAll(".filters button")) {
   });
 }
 
+document.getElementById("reload").addEventListener("click", (e) => reloadAlbums(e.currentTarget));
 document.getElementById("viewer").addEventListener("close", () => { viewer = null; });
 
 call("/data").then((d) => { data = d; render(); }).catch((e) => {

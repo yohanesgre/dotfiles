@@ -272,8 +272,14 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
 - Album filing: `immich-albums propose|review|apply` (from
   `home/modules/local-llm`, `immich-albums.py` + `immich-albums.html`) files
   the key owner's assets that are in no album into albums that already
-  exist. It never creates, renames or deletes an album: the user decides
-  which albums exist. The only destructive action is moving photos the user
+  exist. It never creates an album on its own, and never renames or deletes
+  one: the user decides which albums exist. The one way to make an album is
+  the page's New album button, where the owner types the name and confirms;
+  it is created in Immich at once (empty, unshared, name without "/",
+  refused if it already exists in any case) and picked for that group, and
+  its photos go in at `apply`. A note asking for a new album is not acted
+  on; the page offers New album with the note's name filled in. Reload
+  albums re-reads the album list and day overlaps after changes in Immich. The only destructive action is moving photos the user
   marked to the Immich trash (below). Only that account is covered (the key is the admin's).
   `propose` groups by rules, not a model: the most common city is home
   (override with `--home CITY`, remembered); at home a gap over 6 h starts a

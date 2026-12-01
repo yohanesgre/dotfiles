@@ -106,6 +106,13 @@ def unalbumed():
     return out
 
 
+def album_name(text):
+    """A safe album name: no slashes (Immich drops them from folder names) or
+    control characters, single spaces, at most 100 characters."""
+    text = re.sub(r"[/\\\x00-\x1f]", " ", str(text))
+    return " ".join(text.split())[:100].strip()
+
+
 def albums():
     """Existing albums the key owner can see: id -> {id, name, shared}."""
     out = {}
@@ -439,6 +446,7 @@ Fill in, in this order:
 - target: "album" if the note says the photos belong in or go to an album,
   or the note is just an album name; "no_album" if it says to skip them,
   leave them out, or keep them out of albums; otherwise "unchanged".
+- new_album: true if the note asks to make or create a new album.
 - other_request: true if the note also asks for anything else (for example
   to create, rename or delete an album, or to move single photos). A
   question is not an other_request.
@@ -595,9 +603,10 @@ def interpret(state, p, known, days):
             "album_in_note": {"type": "string"},
             "structure": {"type": "string", "enum": list(STRUCTURE)},
             "target": {"type": "string", "enum": list(TARGET)},
+            "new_album": {"type": "boolean"},
             "other_request": {"type": "boolean"},
         },
-        "required": ["question", "album_in_note", "structure", "target", "other_request"],
+        "required": ["question", "album_in_note", "structure", "target", "new_album", "other_request"],
     }
     res = ollama(
         "/api/chat",
@@ -619,8 +628,19 @@ def interpret(state, p, known, days):
         "understood": not out.get("other_request"),
         "unknown_album": None,
         "answer": None,
+        "new_album": None,
     }
     named = str(out.get("album_in_note") or "").strip()
+    # Notes never create albums; a request for one is handed to the page's
+    # New album button, with the name the note gave (if any) filled in.
+    wants_new = bool(out.get("new_album")) or bool(
+        re.search(r"\b(new|create|make|buat|bikin)\b.*\balbum", p["note"], re.I)
+    )
+    if wants_new:
+        plan["new_album"] = album_name(named) if named and not match_album(named, "", known) else ""
+        plan["understood"] = False
+        plan["target"], plan["album"] = "unchanged", None
+        named = ""
     # A model that names the album but forgets the target still means it;
     # an album it names must exist, or the plan is not understood.
     album = match_album(named, p["note"], known) if plan["target"] != "no_album" else None
@@ -769,6 +789,49 @@ class Review(http.server.BaseHTTPRequestHandler):
         else:
             self.send_error(404)
 
+    def reload(self):
+        """Re-read the album list and day overlaps, e.g. after albums were made
+        or removed in Immich."""
+        try:
+            Review.known = albums()
+            Review.days = day_index(Review.known)
+        except urllib.error.URLError as e:
+            return self.json({"error": f"Immich did not answer ({e.reason})"}, 502)
+        for p in self.state["groups"]:
+            describe(p, Review.days)
+            if p.get("target") and p["target"] not in Review.known:
+                p["target"], p["status"] = None, "pending"
+        save(self.state)
+        self.json(public(self.state, Review.known))
+
+    def create_album(self, body):
+        """The one place an album is created: the owner typed the name and
+        confirmed it on the page. It starts empty; photos go in at apply."""
+        name = album_name(body.get("name", ""))
+        if not name:
+            return self.json({"error": "the album needs a name"}, 400)
+        try:
+            Review.known = albums()
+        except urllib.error.URLError as e:
+            return self.json({"error": f"Immich did not answer ({e.reason})"}, 502)
+        if any(a["name"].casefold() == name.casefold() for a in Review.known.values()):
+            return self.json({"error": f'an album called "{name}" already exists; pick it instead'}, 400)
+        try:
+            album = immich("POST", "/albums", {"albumName": name})
+        except urllib.error.HTTPError as e:
+            return self.json({"error": f"Immich refused (HTTP {e.code})"}, 502)
+        Review.known[album["id"]] = {"id": album["id"], "name": name, "shared": False}
+        i = index_of(self.state, body.get("key"))
+        if i is not None:
+            p = self.state["groups"][i]
+            p["target"], p["plan"] = album["id"], None
+            if p["status"] == "approved":
+                p["status"] = "pending"
+        save(self.state)
+        data = public(self.state, Review.known)
+        data["created"] = {"id": album["id"], "name": name}
+        self.json(data)
+
     def do_POST(self):
         if not self.allowed():
             return
@@ -780,12 +843,16 @@ class Review(http.server.BaseHTTPRequestHandler):
         except ValueError:
             return self.send_error(400)
         state = self.state
+        path = urllib.parse.urlsplit(self.path).path
+        if path == "/reload":
+            return self.reload()
+        if path == "/album":
+            return self.create_album(body)
         i = index_of(state, body.get("key"))
         if i is None:
             return self.json({"error": "unknown proposal"}, 404)
         p = state["groups"][i]
         err = None
-        path = urllib.parse.urlsplit(self.path).path
         if path == "/update":
             if "target" in body:
                 if body["target"] is not None and body["target"] not in self.known:
