@@ -1,23 +1,26 @@
-"""immich-albums: reviewed album proposals for assets that are in no album.
+"""immich-albums: file assets that are in no album into albums that exist.
 
-  propose  group the key owner's unalbumed assets into events and trips, give
-           each group a rule name and (unless --no-model) a title suggested by
-           the local vision model from a few thumbnails
-  review   serve a review page on 127.0.0.1: approve, rename, merge, skip
-  apply    create the approved albums after a y/N confirmation
+  propose  group the key owner's unalbumed assets into events and trips and
+           suggest, for each group, the existing album that already holds
+           photos from the same days
+  review   serve a review page on 127.0.0.1: pick the album, write a note for
+           the local model (add to an album, split by day, merge, skip),
+           confirm what it understood, approve
+  apply    add the approved groups to their albums after a y/N confirmation
 
-Grouping is plain rules, no model: the most common city is home; at home a
-gap of more than --home-gap hours starts a new event, away from home a run of
-shots with gaps up to --away-gap hours in one country is one trip. Groups
-smaller than --min are kept in the file but not proposed (Timeline stays).
+No album is ever created, renamed or removed: the user decides which albums
+exist, this tool only adds assets to them. Grouping is plain rules: the most
+common city is home; at home a gap of more than --home-gap hours starts a new
+event, away from home shots up to --away-gap hours apart in one country form
+a trip. Groups smaller than --min are not proposed (they stay in Timeline).
 
-Everything stays on this machine: the Immich API on 127.0.0.1, Ollama on
-127.0.0.1, state in ~/.local/state/immich-albums (0600). Albums the user made
-are never read or changed beyond a name-collision check. Stdlib only.
+Everything stays on this machine: the Immich API and Ollama on 127.0.0.1,
+state in ~/.local/state/immich-albums (0600). Notes are read by the local
+model only, and nothing it says is acted on until the user confirms it on the
+page. Stdlib only.
 """
 
 import argparse
-import base64
 import collections
 import datetime as dt
 import http.server
@@ -42,10 +45,11 @@ STATE = os.environ.get(
 )
 FILE = os.path.join(STATE, "proposals.json")
 
-SHEET = 4  # thumbnails the model sees per group
 STRIP = 8  # thumbnails shown per card before "show all"
-NAME_MAX = 100
+NOTE_MAX = 1000
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+STRUCTURE = ("none", "split_by_day", "merge_previous", "merge_next")
+TARGET = ("unchanged", "album", "no_album")
 
 
 # --- Immich -----------------------------------------------------------------
@@ -66,40 +70,58 @@ def immich(method, path, body=None, raw=False, timeout=30):
         return (resp.headers.get("content-type"), resp.read()) if raw else json.load(resp)
 
 
-def unalbumed():
-    """The key owner's timeline assets that are in no album."""
+def search(query):
+    """All assets matching a metadata search, every page."""
     out, page = [], 1
     while page:
-        res = immich(
-            "POST",
-            "/search/metadata",
-            {"isNotInAlbum": True, "withExif": True, "size": 1000, "page": page},
-        )["assets"]
-        for a in res["items"]:
-            if a.get("visibility", "timeline") != "timeline" or a.get("isTrashed"):
-                continue
-            exif = a.get("exifInfo") or {}
-            out.append(
-                {
-                    "id": a["id"],
-                    # localDateTime is wall-clock time with a fake Z.
-                    "t": a["localDateTime"][:19],
-                    "type": a["type"],
-                    "city": exif.get("city") or None,
-                    "country": exif.get("country") or None,
-                }
-            )
+        res = immich("POST", "/search/metadata", query | {"size": 1000, "page": page})["assets"]
+        out.extend(res["items"])
         page = int(res["nextPage"]) if res.get("nextPage") else None
+    return out
+
+
+def unalbumed():
+    """The key owner's timeline assets that are in no album."""
+    out = []
+    for a in search({"isNotInAlbum": True, "withExif": True}):
+        if a.get("visibility", "timeline") != "timeline" or a.get("isTrashed"):
+            continue
+        exif = a.get("exifInfo") or {}
+        out.append(
+            {
+                "id": a["id"],
+                # localDateTime is wall-clock time with a fake Z.
+                "t": a["localDateTime"][:19],
+                "type": a["type"],
+                "city": exif.get("city") or None,
+                "country": exif.get("country") or None,
+            }
+        )
     out.sort(key=lambda a: (a["t"], a["id"]))
     return out
 
 
-def album_names():
-    names = set()
-    for shared in ("false", "true"):
-        for album in immich("GET", "/albums?shared=" + shared):
-            names.add(album["albumName"].strip().casefold())
-    return names
+def albums():
+    """Existing albums the key owner can see: id -> {id, name, shared}."""
+    out = {}
+    for album in immich("GET", "/albums"):
+        out[album["id"]] = {
+            "id": album["id"],
+            "name": album["albumName"].strip(),
+            # `shared` is true when another account has access; albumUsers is
+            # not a reliable signal on its own.
+            "shared": bool(album.get("shared")),
+        }
+    return out
+
+
+def day_index(known):
+    """Calendar day -> Counter(album id) over the assets already in albums."""
+    days = collections.defaultdict(collections.Counter)
+    for album_id in known:
+        for a in search({"albumIds": [album_id]}):
+            days[a["localDateTime"][:10]][album_id] += 1
+    return days
 
 
 # --- State ------------------------------------------------------------------
@@ -108,9 +130,12 @@ def album_names():
 def load():
     try:
         with open(FILE) as handle:
-            return json.load(handle)
+            state = json.load(handle)
     except FileNotFoundError:
         sys.exit("immich-albums: no proposals yet; run 'immich-albums propose' first.")
+    if state.get("version") != 2:
+        sys.exit("immich-albums: proposals are from the old version; run 'immich-albums propose'.")
+    return state
 
 
 def save(state):
@@ -126,7 +151,7 @@ def game_mode():
     return os.path.exists(GAME_STATE)
 
 
-# --- Grouping and names -----------------------------------------------------
+# --- Grouping ---------------------------------------------------------------
 
 
 def when(a):
@@ -165,38 +190,50 @@ def place(items):
     return "Unknown place"
 
 
-def date_label(start, end, day):
+def date_label(start, end):
     m1, m2 = MONTHS[start.month - 1], MONTHS[end.month - 1]
-    if day:
-        if start.date() == end.date():
-            return f"{start.day} {m1} {start.year}"
-        if (start.year, start.month) == (end.year, end.month):
-            return f"{start.day}-{end.day} {m1} {start.year}"
+    if start.date() == end.date():
+        return f"{start.day} {m1} {start.year}"
     if (start.year, start.month) == (end.year, end.month):
-        return f"{m1} {start.year}"
+        return f"{start.day}-{end.day} {m1} {start.year}"
     if start.year == end.year:
-        return f"{m1}-{m2} {start.year}"
-    return f"{m1} {start.year} - {m2} {end.year}"
+        return f"{start.day} {m1} - {end.day} {m2} {start.year}"
+    return f"{start.day} {m1} {start.year} - {end.day} {m2} {end.year}"
 
 
-def clean_name(name):
-    name = re.sub(r"[/\\\x00-\x1f]", " ", str(name))
-    return re.sub(r"\s+", " ", name).strip()[:NAME_MAX].strip()
-
-
-def describe(p):
+def describe(p, days=None):
     """Recompute the derived fields of a proposal from its assets."""
     items = p["assets"]
-    start, end = when(items[0]), when(items[-1])
     p["place"] = place(items)
     p["start"], p["end"] = items[0]["t"], items[-1]["t"]
-    p["dates"] = date_label(start, end, day=not p["away"])
+    p["dates"] = date_label(when(items[0]), when(items[-1]))
     p["count"] = len(items)
     p["videos"] = sum(a["type"] == "VIDEO" for a in items)
-    p["rule_name"] = clean_name(f"{p['place']} - {p['dates']}")
-    p["model_name"] = (
-        clean_name(f"{p['place']} - {p['title']}, {p['dates']}") if p.get("title") else None
-    )
+    p["days"] = len({a["t"][:10] for a in items})
+    if days is not None:
+        votes = collections.Counter()
+        for day in {a["t"][:10] for a in items}:
+            votes.update(days.get(day, {}))
+        best = votes.most_common(1)
+        p["suggestion"] = {"album": best[0][0], "matches": best[0][1]} if best else None
+    return p
+
+
+def fresh(assets, away, days, **keep):
+    p = {
+        "key": assets[0]["id"],
+        "away": away,
+        "assets": assets,
+        "status": "pending",
+        "target": None,
+        "note": "",
+        "plan": None,
+        "pinned": False,
+    }
+    describe(p, days)
+    p.update(keep)
+    if p["target"] is None and p.get("suggestion"):
+        p["target"] = p["suggestion"]["album"]
     return p
 
 
@@ -208,7 +245,166 @@ def samples(items, n):
     return [pool[round(i * step)]["id"] for i in range(n)]
 
 
-# --- Local model ------------------------------------------------------------
+def visible(state):
+    return [p for p in state["groups"] if p["count"] >= state["min"] or p.get("pinned")]
+
+
+# --- propose ----------------------------------------------------------------
+
+
+def cmd_propose(args):
+    old, applied, home = {}, [], args.home
+    try:
+        with open(FILE) as handle:
+            prev = json.load(handle)
+        if prev.get("version") == 2:
+            old = {p["key"]: p for p in prev["groups"]}
+            applied = prev.get("applied", [])
+        home = args.home or prev.get("home")
+    except FileNotFoundError:
+        pass
+
+    print("Reading assets in no album and the albums you have ...", flush=True)
+    assets = unalbumed()
+    if not assets:
+        print("Every asset is already in an album.")
+        return
+    known = albums()
+    days = day_index(known)
+    if not home:
+        top = collections.Counter(a["city"] for a in assets if a["city"]).most_common(1)
+        home = [top[0][0]] if top else []
+
+    groups = []
+    for g in group(assets, set(home), args.home_gap, args.away_gap):
+        keep = {}
+        prev = old.get(g["items"][0]["id"])
+        if prev:
+            # The note and the chosen album survive a re-run; an approval
+            # survives only while the group has exactly the same assets.
+            same = [a["id"] for a in prev["assets"]] == [a["id"] for a in g["items"]]
+            keep = {"note": prev.get("note", ""), "target": prev.get("target")}
+            if keep["target"] not in known:
+                keep["target"] = None
+            if same:
+                keep["status"] = prev.get("status", "pending")
+        groups.append(fresh(g["items"], g["away"], days, **keep))
+
+    state = {
+        "version": 2,
+        "created": dt.datetime.now().isoformat(timespec="seconds"),
+        "min": args.min,
+        "home": home,
+        "home_gap": args.home_gap,
+        "away_gap": args.away_gap,
+        "groups": groups,
+        "applied": applied,
+    }
+    save(state)
+    shown = visible(state)
+    print(
+        f"{len(shown)} proposals ({sum(p['count'] for p in shown)} of {len(assets)} items), "
+        f"{sum(1 for p in shown if p.get('suggestion'))} with a suggested album; "
+        f"{len(groups) - len(shown)} smaller groups stay in Timeline."
+    )
+    print("Next: immich-albums review")
+
+
+# --- Restructuring ----------------------------------------------------------
+
+
+def index_of(state, key):
+    return next((n for n, p in enumerate(state["groups"]) if p["key"] == key), None)
+
+
+def neighbour(state, i, step):
+    groups, shown = state["groups"], {p["key"] for p in visible(state)}
+    j = i + step
+    while 0 <= j < len(groups):
+        if groups[j]["key"] in shown:
+            return j
+        j += step
+    return None
+
+
+def merge(state, key, step, days):
+    """Join a proposal with the next (step 1) or previous (step -1) one, and
+    any small groups between them. Returns the merged key or an error."""
+    i = index_of(state, key)
+    if i is None:
+        return None, "unknown proposal"
+    j = neighbour(state, i, step)
+    if j is None:
+        return None, "no proposal " + ("after" if step > 0 else "before") + " this one"
+    lo, hi = min(i, j), max(i, j)
+    parts = state["groups"][lo : hi + 1]
+    notes = [p["note"] for p in parts if p.get("note")]
+    merged = fresh(
+        [a for p in parts for a in p["assets"]],
+        any(p["away"] for p in parts),
+        days,
+        target=next((p["target"] for p in parts if p.get("target")), None),
+        note="\n".join(notes),
+        pinned=any(p.get("pinned") for p in parts),
+    )
+    state["groups"][lo : hi + 1] = [merged]
+    return merged["key"], None
+
+
+def split(state, key, days):
+    """One proposal per calendar day. Returns the new keys or an error."""
+    i = index_of(state, key)
+    if i is None:
+        return None, "unknown proposal"
+    p = state["groups"][i]
+    by_day = collections.defaultdict(list)
+    for a in p["assets"]:
+        by_day[a["t"][:10]].append(a)
+    if len(by_day) < 2:
+        return None, "all items are from one day"
+    pieces = [
+        fresh(by_day[d], p["away"], days, target=p.get("target"), pinned=True)
+        for d in sorted(by_day)
+    ]
+    state["groups"][i : i + 1] = pieces
+    return [q["key"] for q in pieces], None
+
+
+# --- Notes and the local model ----------------------------------------------
+
+PROMPT = """You read a note that the owner of a photo library wrote about one
+group of photos, and say what it asks for. The note may be in English or
+Indonesian.
+
+The group: {count} photos and videos, {dates}, taken in {place}, {days} day(s).
+The owner's existing albums:
+{albums}
+
+Fill in, in this order:
+- album_in_note: the album name the note talks about, copied exactly as the
+  note writes it; "" if the note names no album.
+- structure: "split_by_day" if the note asks to split the group (per day,
+  separate days); "merge_previous" or "merge_next" if it asks to join it with
+  the group before or after; otherwise "none".
+- target: "album" if the note says the photos belong in or go to an album,
+  or the note is just an album name; "no_album" if it says to skip them,
+  leave them out, or keep them out of albums; otherwise "unchanged".
+- other_request: true if the note also asks for anything else (for example
+  to create, rename or delete an album, or to move single photos).
+
+Examples (album names here are made up):
+- "this belongs to Holiday 2024" -> album_in_note "Holiday 2024", structure
+  none, target album, other_request false
+- "masuk album School" -> album_in_note "School", structure none, target album
+- "pisah per hari" -> album_in_note "", structure split_by_day, target unchanged
+- "skip, random photos" -> album_in_note "", structure none, target no_album
+- "gabung dengan yang sebelumnya, masuk Garden" -> album_in_note "Garden",
+  structure merge_previous, target album
+- "make a new album called Trips" -> album_in_note "Trips", structure none,
+  target unchanged, other_request true
+
+The note:
+{note}"""
 
 
 def ollama(path, body, timeout=180):
@@ -221,39 +417,112 @@ def ollama(path, body, timeout=180):
         return json.load(resp)
 
 
-def suggest_title(p):
-    images = []
-    for asset_id in samples(p["assets"], SHEET):
-        _, data = immich("GET", f"/assets/{asset_id}/thumbnail?size=thumbnail", raw=True)
-        images.append(base64.b64encode(data).decode())
-    kind = "a trip" if p["away"] else "one event"
-    prompt = (
-        f"These {len(images)} photos are samples from {kind}: {p['count']} photos "
-        f"and videos taken in {p['place']}, {p['dates']}. Suggest a short album "
-        "title of 2 to 5 words that says what the photos show: the occasion, "
-        "activity or subject (for example: Beach day, Birthday party, Mountain "
-        "hike, Family dinner). Do not use people's names. Do not include the "
-        "place or the date. Reply as JSON."
+def fold(text):
+    return " ".join(str(text).casefold().split())
+
+
+def match_album(named, note, known):
+    """The existing album the note means. An album name written word for word
+    in the note wins, the longest one that agrees with what the model read
+    (a 2B model shortens names, and the short form can be another album's
+    name); otherwise the model's reading must name or fit exactly one album.
+    None when nothing fits."""
+    by_name = {fold(a["name"]): a["id"] for a in known.values()}
+    want, text = fold(named), fold(note)
+    in_note = [
+        n for n in by_name
+        if len(n) >= 2 and re.search(r"(?<!\w)" + re.escape(n) + r"(?!\w)", text)
+    ]
+    agree = [n for n in in_note if not want or want in n or n in want]
+    if agree:
+        return by_name[max(agree, key=len)]
+    if want in by_name:
+        return by_name[want]
+    if len(want) >= 3:
+        hits = [n for n in by_name if want in n]
+        if len(hits) == 1:
+            return by_name[hits[0]]
+    return None
+
+
+def interpret(state, p, known):
+    """The local model says what the note asks for; code checks the album
+    against the real list. Returns a plan for the user to confirm."""
+    names = sorted({a["name"] for a in known.values()}, key=str.casefold)
+    prompt = PROMPT.format(
+        count=p["count"], dates=p["dates"], place=p["place"], days=p["days"],
+        albums="\n".join(f"- {n}" for n in names) or "- (none)",
+        note=p["note"],
     )
+    schema = {
+        "type": "object",
+        "properties": {
+            "album_in_note": {"type": "string"},
+            "structure": {"type": "string", "enum": list(STRUCTURE)},
+            "target": {"type": "string", "enum": list(TARGET)},
+            "other_request": {"type": "boolean"},
+        },
+        "required": ["album_in_note", "structure", "target", "other_request"],
+    }
     res = ollama(
         "/api/chat",
         {
             "model": MODEL,
             "stream": False,
             "think": False,
-            "keep_alive": "5m",
-            "format": {
-                "type": "object",
-                "properties": {"title": {"type": "string"}},
-                "required": ["title"],
-            },
-            "options": {"temperature": 0.2},
-            "messages": [{"role": "user", "content": prompt, "images": images}],
+            "keep_alive": "10m",
+            "format": schema,
+            "options": {"temperature": 0},
+            "messages": [{"role": "user", "content": prompt}],
         },
     )
-    title = clean_name(json.loads(res["message"]["content"]).get("title", ""))
-    title = title.strip("\"'. ")[:48]
-    return title[:1].upper() + title[1:] if title else None
+    out = json.loads(res["message"]["content"])
+    plan = {
+        "structure": out.get("structure") if out.get("structure") in STRUCTURE else "none",
+        "target": out.get("target") if out.get("target") in TARGET else "unchanged",
+        "album": None,
+        "understood": not out.get("other_request"),
+        "unknown_album": None,
+    }
+    named = str(out.get("album_in_note") or "").strip()
+    # A model that names the album but forgets the target still means it;
+    # an album it names must exist, or the plan is not understood.
+    album = match_album(named, p["note"], known) if plan["target"] != "no_album" else None
+    if album and plan["target"] != "no_album" and plan["understood"]:
+        plan["target"], plan["album"] = "album", album
+    elif named and not album and plan["target"] != "no_album":
+        plan["understood"], plan["unknown_album"] = False, named[:100]
+        if plan["target"] == "album":
+            plan["target"] = "unchanged"
+    elif plan["target"] == "album":
+        plan["target"], plan["understood"] = "unchanged", False
+    if plan["structure"] == "split_by_day" and p["days"] < 2:
+        plan["structure"], plan["understood"] = "none", False
+    if plan["structure"] == "none" and plan["target"] == "unchanged":
+        plan["understood"] = False
+    return plan
+
+
+def carry_out(state, key, plan, days):
+    """Run a confirmed plan: restructure first, then set the album."""
+    keys = [key]
+    if plan["structure"] == "split_by_day":
+        keys, err = split(state, key, days)
+    elif plan["structure"] in ("merge_previous", "merge_next"):
+        merged, err = merge(state, key, 1 if plan["structure"] == "merge_next" else -1, days)
+        keys = [merged] if merged else None
+    else:
+        err = None
+    if err:
+        return err
+    for k in keys:
+        p = state["groups"][index_of(state, k)]
+        p["plan"] = None
+        if plan["target"] == "album":
+            p["target"], p["status"] = plan["album"], "approved"
+        elif plan["target"] == "no_album":
+            p["target"], p["status"] = None, "skipped"
+    return None
 
 
 def unload():
@@ -263,151 +532,36 @@ def unload():
         pass
 
 
-# --- propose ----------------------------------------------------------------
-
-
-def cmd_propose(args):
-    old, applied = {}, []
-    try:
-        with open(FILE) as handle:
-            prev = json.load(handle)
-        old = {p["key"]: p for p in prev["groups"]}
-        applied = prev.get("applied", [])
-        home = args.home or prev.get("home")
-    except FileNotFoundError:
-        home = args.home
-
-    print("Reading assets in no album ...", flush=True)
-    assets = unalbumed()
-    if not assets:
-        print("Every asset is already in an album.")
-        return
-    if not home:
-        top = collections.Counter(a["city"] for a in assets if a["city"]).most_common(1)
-        home = [top[0][0]] if top else []
-
-    groups = []
-    for g in group(assets, set(home), args.home_gap, args.away_gap):
-        p = {"key": g["items"][0]["id"], "away": g["away"], "assets": g["items"]}
-        prev = old.get(p["key"])
-        if prev:
-            # Keep the review where the group is unchanged; a changed group
-            # keeps its typed name and model title but needs a new approval.
-            same = [a["id"] for a in prev["assets"]] == [a["id"] for a in g["items"]]
-            p["title"] = prev.get("title")
-            p["name"] = prev.get("name")
-            p["status"] = prev.get("status", "pending") if same else "pending"
-        describe(p)
-        p.setdefault("status", "pending")
-        if not p.get("name"):
-            p["name"] = p["rule_name"]
-        groups.append(p)
-
-    shown = [p for p in groups if p["count"] >= args.min]
-    state = {
-        "created": dt.datetime.now().isoformat(timespec="seconds"),
-        "min": args.min,
-        "home": home,
-        "home_gap": args.home_gap,
-        "away_gap": args.away_gap,
-        "groups": groups,
-        "applied": applied,
-    }
-    save(state)
-    print(
-        f"{len(shown)} proposals ({sum(p['count'] for p in shown)} of {len(assets)} "
-        f"items); {len(groups) - len(shown)} smaller groups stay in Timeline."
-    )
-
-    todo = [p for p in shown if not p.get("title")]
-    if args.no_model or not todo:
-        print("Next: immich-albums review")
-        return
-    if game_mode():
-        print("Game mode is on: skipped model titles (rule names only). "
-              "Run 'game-mode off' and 'immich-albums propose' again for titles.")
-        return
-    print(f"Asking the local model for {len(todo)} titles (Ctrl-C keeps what is done) ...")
-    try:
-        for i, p in enumerate(todo, 1):
-            if game_mode():
-                print("Game mode turned on; stopping.")
-                break
-            try:
-                p["title"] = suggest_title(p)
-            except (urllib.error.URLError, ValueError, KeyError, TimeoutError) as err:
-                print(f"  {i}/{len(todo)}: no title ({type(err).__name__})")
-                continue
-            describe(p)
-            save(state)
-            print(f"  {i}/{len(todo)}", flush=True)
-    except KeyboardInterrupt:
-        print("\nStopped; titles so far are saved.")
-    finally:
-        unload()
-    print("Next: immich-albums review")
-
-
 # --- review -----------------------------------------------------------------
 
 
-def visible(state):
-    return [p for p in state["groups"] if p["count"] >= state["min"]]
-
-
-def public(state, existing):
+def public(state, known):
     out = []
     for p in visible(state):
         out.append(
             {
                 k: p.get(k)
                 for k in (
-                    "key", "away", "place", "start", "end", "dates", "count",
-                    "videos", "rule_name", "model_name", "name", "status",
+                    "key", "away", "place", "start", "end", "dates", "count", "videos",
+                    "days", "status", "target", "suggestion", "note", "plan", "pinned",
                 )
             }
-            | {
-                "strip": samples(p["assets"], STRIP),
-                "all": [a["id"] for a in p["assets"]],
-                "exists": clean_name(p["name"]).casefold() in existing,
-            }
+            | {"strip": samples(p["assets"], STRIP), "all": [a["id"] for a in p["assets"]]}
         )
     return {
         "proposals": out,
-        "existing": sorted(existing),
-        "applied": len(state.get("applied", [])),
+        "albums": sorted(known.values(), key=lambda a: a["name"].casefold()),
         "small": len(state["groups"]) - len(out),
+        "game_mode": game_mode(),
     }
-
-
-def merge_next(state, key):
-    groups, minimum = state["groups"], state["min"]
-    i = next((n for n, p in enumerate(groups) if p["key"] == key), None)
-    if i is None:
-        return "unknown proposal"
-    j = next((n for n in range(i + 1, len(groups)) if groups[n]["count"] >= minimum), None)
-    if j is None:
-        return "nothing after this proposal"
-    first = groups[i]
-    edited = first["name"] != first["rule_name"] and first["name"] != first.get("model_name")
-    merged = {
-        "key": first["key"],
-        "away": any(p["away"] for p in groups[i : j + 1]),
-        "assets": [a for p in groups[i : j + 1] for a in p["assets"]],
-        "title": first.get("title") or groups[j].get("title"),
-        "status": "pending",
-    }
-    describe(merged)
-    merged["name"] = first["name"] if edited else merged["rule_name"]
-    groups[i : j + 1] = [merged]
-    return None
 
 
 class Review(http.server.BaseHTTPRequestHandler):
     token = ""
     state = None
-    existing = set()
-    known = set()
+    known = {}
+    days = {}
+    assets = set()
 
     def log_message(self, *_):
         pass
@@ -442,10 +596,10 @@ class Review(http.server.BaseHTTPRequestHandler):
             with open(PAGE, encoding="utf-8") as handle:
                 self.send(200, "text/html; charset=utf-8", handle.read().encode())
         elif path == "/data":
-            self.json(public(self.state, self.existing))
+            self.json(public(self.state, self.known))
         elif path.startswith("/thumb/"):
             asset_id = path[len("/thumb/"):]
-            if asset_id not in self.known:
+            if asset_id not in self.assets:
                 return self.send_error(404)
             try:
                 ctype, data = immich("GET", f"/assets/{asset_id}/thumbnail?size=thumbnail", raw=True)
@@ -465,38 +619,62 @@ class Review(http.server.BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(min(length, 65536)) or b"{}")
         except ValueError:
             return self.send_error(400)
-        path = urllib.parse.urlsplit(self.path).path
-        groups = {p["key"]: p for p in self.state["groups"]}
-        p = groups.get(body.get("key"))
-        if p is None:
+        state = self.state
+        i = index_of(state, body.get("key"))
+        if i is None:
             return self.json({"error": "unknown proposal"}, 404)
+        p = state["groups"][i]
+        err = None
+        path = urllib.parse.urlsplit(self.path).path
         if path == "/update":
-            if "name" in body:
-                name = clean_name(body["name"])
-                if not name:
-                    return self.json({"error": "name is empty"}, 400)
-                p["name"] = name
+            if "target" in body:
+                if body["target"] is not None and body["target"] not in self.known:
+                    return self.json({"error": "not an existing album"}, 400)
+                p["target"] = body["target"]
+                if p["target"] is None and p["status"] == "approved":
+                    p["status"] = "pending"
             if body.get("status") in ("pending", "approved", "skipped"):
+                if body["status"] == "approved" and not p["target"]:
+                    return self.json({"error": "pick an album first"}, 400)
                 p["status"] = body["status"]
+        elif path == "/note":
+            p["note"] = str(body.get("note", ""))[:NOTE_MAX].strip()
+            p["plan"] = None
+            if p["note"]:
+                if game_mode():
+                    err = "game mode is on: the local model is off. Pick the album yourself, or turn game mode off."
+                else:
+                    try:
+                        p["plan"] = interpret(state, p, self.known)
+                    except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as e:
+                        err = f"the local model did not answer ({type(e).__name__})"
+        elif path == "/confirm":
+            if not p.get("plan"):
+                return self.json({"error": "nothing to confirm"}, 400)
+            err = carry_out(state, p["key"], p["plan"], self.days)
+        elif path == "/discard":
+            p["plan"] = None
         elif path == "/merge":
-            err = merge_next(self.state, p["key"])
-            if err:
-                return self.json({"error": err}, 400)
+            _, err = merge(state, p["key"], -1 if body.get("dir") == "prev" else 1, self.days)
+        elif path == "/split":
+            _, err = split(state, p["key"], self.days)
         else:
             return self.send_error(404)
-        save(self.state)
-        self.json(public(self.state, self.existing))
+        save(state)
+        data = public(state, self.known)
+        if err:
+            data["error"] = err
+        self.json(data, 400 if err and path != "/note" else 200)
 
 
 def cmd_review(args):
     state = load()
+    print("Reading your albums ...", flush=True)
+    Review.known = albums()
+    Review.days = day_index(Review.known)
     Review.state = state
     Review.token = secrets.token_urlsafe(18)
-    Review.known = {a["id"] for p in state["groups"] for a in p["assets"]}
-    try:
-        Review.existing = album_names()
-    except urllib.error.URLError:
-        Review.existing = set()
+    Review.assets = {a["id"] for p in state["groups"] for a in p["assets"]}
     server = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), Review)
     url = f"http://127.0.0.1:{server.server_address[1]}/?t={Review.token}"
     print(f"Review page (this machine only): {url}")
@@ -509,6 +687,8 @@ def cmd_review(args):
         server.serve_forever()
     except KeyboardInterrupt:
         print()
+    finally:
+        unload()
 
 
 # --- apply ------------------------------------------------------------------
@@ -516,73 +696,76 @@ def cmd_review(args):
 
 def cmd_apply(args):
     state = load()
-    todo = [p for p in visible(state) if p["status"] == "approved"]
+    todo = [p for p in visible(state) if p["status"] == "approved" and p.get("target")]
     if not todo:
-        print("No approved proposals. Approve some with 'immich-albums review'.")
+        print("Nothing approved. Pick albums and approve on 'immich-albums review'.")
         return
-    existing = album_names()
+    known = albums()
     free = {a["id"] for a in unalbumed()}
-    seen, ready, problems = set(), [], []
+    plan = collections.defaultdict(list)
     for p in todo:
-        name = clean_name(p["name"])
         ids = [a["id"] for a in p["assets"] if a["id"] in free]
-        if name.casefold() in existing:
-            problems.append(f"'{name}': an album with this name exists; rename it")
-        elif name.casefold() in seen:
-            problems.append(f"'{name}': two approved proposals share this name")
+        if p["target"] not in known:
+            print(f"skip  {p['dates']}: its album no longer exists; pick another")
         elif not ids:
-            problems.append(f"'{name}': all its items are in albums now")
+            print(f"skip  {p['dates']}: all its items are in albums now")
         else:
-            ready.append((p, name, ids))
-        seen.add(name.casefold())
-    for line in problems:
-        print("skip  " + line)
-    if not ready:
+            plan[p["target"]].append((p, ids))
+    if not plan:
         return
     print()
-    for p, name, ids in ready:
-        gone = p["count"] - len(ids)
-        extra = f" ({gone} now elsewhere)" if gone else ""
-        print(f"  {name}  [{len(ids)} items{extra}]")
+    for album_id, parts in sorted(plan.items(), key=lambda kv: known[kv[0]]["name"].casefold()):
+        album = known[album_id]
+        total = sum(len(ids) for _, ids in parts)
+        shared = "  (shared: the other account will see these)" if album["shared"] else ""
+        print(f"  {album['name']}  +{total} items from {len(parts)} group(s){shared}")
+        for p, ids in parts:
+            gone = p["count"] - len(ids)
+            extra = f", {gone} now elsewhere" if gone else ""
+            print(f"      {p['dates']}, {p['place']}: {len(ids)}{extra}")
     print(
-        f"\nCreate {'this album' if len(ready) == 1 else f'these {len(ready)} albums'}? Their files move to Albums/<name>/ on "
-        "disk at the next storage migration (nightly 03:30)."
+        "\nAdd these items to the existing albums above? No album is created. "
+        "Files move to Albums/<album>/ on disk at the next storage migration (nightly 03:30)."
     )
     if input("[y/N] ").strip().lower() not in ("y", "yes"):
-        print("Nothing created.")
+        print("Nothing changed.")
         return
-    created = 0
-    for p, name, ids in ready:
+    added = 0
+    for album_id, parts in plan.items():
+        name = known[album_id]["name"]
+        ids = [i for _, part in parts for i in part]
         try:
-            album = immich("POST", "/albums", {"albumName": name, "assetIds": ids}, timeout=120)
+            res = immich("PUT", f"/albums/{album_id}/assets", {"ids": ids}, timeout=120)
         except urllib.error.HTTPError as err:
-            print(f"failed  '{name}': HTTP {err.code}")
+            print(f"failed  {name}: HTTP {err.code}")
             continue
-        p["album_id"] = album["id"]
-        p["applied"] = dt.datetime.now().isoformat(timespec="seconds")
-        state["groups"].remove(p)
-        state.setdefault("applied", []).append(p)
+        ok = {r["id"] for r in res if r.get("success") or r.get("error") == "duplicate"}
+        now = dt.datetime.now().isoformat(timespec="seconds")
+        for p, _ in parts:
+            p["applied"] = now
+            state["groups"].remove(p)
+            state["applied"].append(p)
         save(state)
-        created += 1
-        print(f"created  '{name}'")
-    print(f"\n{created} albums created. Files move at 03:30, or start Storage "
-          "Template Migration now under Administration > Jobs.")
+        added += len(ok)
+        missed = len(ids) - len(ok)
+        print(f"added  {name}: {len(ok)}" + (f" ({missed} failed)" if missed else ""))
+    print(f"\n{added} items added. Files move at 03:30, or start Storage Template "
+          "Migration now under Administration > Jobs.")
 
 
 def main():
     parser = argparse.ArgumentParser(prog="immich-albums", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="cmd", required=True)
-    pr = sub.add_parser("propose", help="group unalbumed assets into proposals")
+    pr = sub.add_parser("propose", help="group unalbumed assets and suggest albums")
     pr.add_argument("--min", type=int, default=10, help="smallest group to propose (10)")
     pr.add_argument("--home-gap", type=float, default=6, help="hours between events at home (6)")
     pr.add_argument("--away-gap", type=float, default=48, help="hours that end a trip (48)")
     pr.add_argument("--home", action="append", metavar="CITY",
                     help="home city, repeatable (default: most common city; remembered)")
-    pr.add_argument("--no-model", action="store_true", help="rule names only")
     rv = sub.add_parser("review", help="serve the review page on 127.0.0.1")
     rv.add_argument("--port", type=int, default=0, help="port (default: any free)")
     rv.add_argument("--no-open", action="store_true", help="do not open a browser")
-    sub.add_parser("apply", help="create the approved albums after confirmation")
+    sub.add_parser("apply", help="add approved groups to their albums after confirmation")
     args = parser.parse_args()
     try:
         {"propose": cmd_propose, "review": cmd_review, "apply": cmd_apply}[args.cmd](args)

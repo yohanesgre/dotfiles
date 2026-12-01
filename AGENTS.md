@@ -269,28 +269,42 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   ~2.7 GB for `qwen3.5-immich:2b`, so with both resident the 6 GB card sits near
   ~5.7 GB; Ollama keep-alive is 5 m so it frees up between chats. The CUDA
   image is 7.5 GB — root SSD is tight (~14 GB free after pulling it).
-- Album proposals: `immich-albums propose|review|apply` (from
-  `home/modules/local-llm`, `immich-albums.py` + `immich-albums.html`) turns
-  the key owner's assets that are in no album into albums the user reviews
-  first. Only that account's library is covered (the key is the admin's);
-  existing albums are never changed. `propose` groups by rules, not a model:
-  the most common city is home (override with `--home CITY`, remembered); at
-  home a gap over 6 h starts a new event, away from home shots up to 48 h
-  apart in one country form a trip; groups under 10 items are not proposed
-  and stay in `Timeline/`. Each proposal gets a rule name
-  (`<Place> - <dates>`) and, unless `--no-model` or game mode is on, a title
-  from `qwen3.5-immich:2b` called straight through Ollama's `/api/chat`
-  (four thumbnails, `think: false`, JSON output; unloaded afterwards). The
-  rule name stays the default; the model's is offered beside it. `review`
-  serves a page on 127.0.0.1 with a per-run token (host and token checked,
-  thumbnails proxied only for proposal assets): approve, rename, pick a name,
-  skip, merge with the next proposal (small groups between are included).
-  `apply` re-checks that items are still in no album, refuses names that
-  already exist or repeat, lists the albums and creates them only on `y`.
-  Files move to `Albums/<name>/` at the next storage migration (03:30).
-  State: `~/.local/state/immich-albums/proposals.json` (0600; holds asset
-  IDs, places and names, so it stays local). Re-running `propose` keeps
-  decisions for unchanged groups.
+- Album filing: `immich-albums propose|review|apply` (from
+  `home/modules/local-llm`, `immich-albums.py` + `immich-albums.html`) files
+  the key owner's assets that are in no album into albums that already
+  exist. It never creates, renames or deletes an album: the user decides
+  which albums exist. Only that account is covered (the key is the admin's).
+  `propose` groups by rules, not a model: the most common city is home
+  (override with `--home CITY`, remembered); at home a gap over 6 h starts a
+  new event, away from home shots up to 48 h apart in one country form a
+  trip; groups under 10 items are not proposed and stay in `Timeline/`. Each
+  group's suggested album is the existing album with the most assets from
+  the same calendar days, pre-filled but not approved. `review` serves a page
+  on 127.0.0.1 with a per-run token (host and token checked, thumbnails
+  proxied only for proposal assets): pick an album from a dropdown (shared
+  albums marked, since adding exposes the items to the other account), skip,
+  merge with the previous/next group (small groups between are included), or
+  split by day. A free-text note per group (English or Indonesian) is read by
+  `qwen3.5-immich:2b` through Ollama's `/api/chat` (`think: false`, JSON
+  schema, temperature 0): it returns the album named in the note, a
+  structure change (split by day, merge previous/next) and a target (album,
+  no album). Code then resolves the album against the real list: a name
+  written word for word in the note wins over the model's reading (the 2B
+  model shortens names, and a shortened name can be another album's); a name
+  that matches no album, or a request outside that set (create/rename an
+  album, move single photos), comes back as not understood. The page shows
+  the plan; only Confirm runs it, and a confirmed album target approves the
+  group. The model is refused in game mode and unloaded when `review` exits.
+  Measured 2026-12-01 against the real album list: every note mapped
+  correctly (two phrasings per album, plus 13 split, merge, skip,
+  unknown-album and new-album notes), ~0.8 s each once loaded. `apply` re-checks that items are
+  still in no album and the album still exists, lists additions per album
+  (shared marked), and adds them with `PUT /api/albums/{id}/assets` only on
+  `y`. Files move to `Albums/<album>/` at the next storage migration (03:30).
+  State: `~/.local/state/immich-albums/proposals.json` (0600; asset IDs,
+  places, notes). Re-running `propose` keeps notes and album picks for groups
+  that start with the same asset, and approvals only for unchanged groups;
+  merges and splits are redone from the rules.
 - Gaming: `game-mode on|off|status` (from `home/modules/local-llm`) frees the
   GPU on demand. `on` unloads every Ollama model, stops
   `immich_machine_learning` (its idle CUDA context alone holds ~0.8 GB) and,

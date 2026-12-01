@@ -184,10 +184,11 @@ Result: `/mnt/nas/immich/library/<user>/Albums/<album>/…` and
   not on disk.
 
 - To file assets that are in no album, use `immich-albums propose`, then
-  `immich-albums review` (the user approves on the page), then
-  `immich-albums apply` (lists and asks y/N). Do not create albums from the
-  API by hand: names become folders. The user runs `review` and answers
-  `apply`; an agent may run `propose`. Details in AGENTS.md.
+  `immich-albums review` (the user picks albums or writes notes and confirms
+  on the page), then `immich-albums apply` (lists and asks y/N). It only adds
+  to existing albums. Never create albums: the user decides which exist, and
+  names become folders. The user runs `review` and answers `apply`; an agent
+  may run `propose`. Details in AGENTS.md.
 
 ## Deleting safely
 

@@ -4,17 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>Album proposals</title>
+<title>Album review</title>
 <style>
   :root {
     color-scheme: light dark;
     --bg: #f6f5f2; --card: #fff; --ink: #1c1b19; --muted: #5f5c55; --line: #dcd8cf;
-    --accent: #2f6b4f; --accent-ink: #fff; --skip: #8a8478; --warn: #9a3412;
+    --accent: #2f6b4f; --accent-ink: #fff; --warn: #9a3412; --plan: #eef4f0;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #161614; --card: #1f1f1c; --ink: #ecebe6; --muted: #a8a49a; --line: #34332f;
-      --accent: #6fbf94; --accent-ink: #0f1a14; --skip: #7d786d; --warn: #f0a37a;
+      --accent: #6fbf94; --accent-ink: #0f1a14; --warn: #f0a37a; --plan: #1c2a22;
     }
   }
   * { box-sizing: border-box; }
@@ -26,32 +26,36 @@
          align-items: baseline; }
   h1 { font-size: 18px; margin: 0; }
   .counts { color: var(--muted); }
-  .filters { display: flex; gap: 4px; margin-left: auto; }
+  .filters { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
   main { max-width: 1100px; margin: 0 auto; padding: 16px; }
-  .hint { color: var(--muted); margin: 0 0 16px; }
+  .hint { color: var(--muted); margin: 0 0 16px; max-width: 75ch; }
   code { font-size: 13px; }
-  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink);
-           border-radius: 6px; padding: 5px 11px; cursor: pointer; }
+  button, select { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+           border-radius: 6px; padding: 5px 11px; }
+  button { cursor: pointer; }
   button:hover { border-color: var(--muted); }
-  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-  button.approve { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   button:disabled { opacity: .5; cursor: default; }
   article { background: var(--card); border: 1px solid var(--line); border-radius: 8px;
             padding: 14px; margin-bottom: 12px; }
   article.approved { border-color: var(--accent); }
-  article.skipped { opacity: .6; }
-  .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); margin-bottom: 8px; }
+  article.skipped { opacity: .65; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); margin-bottom: 10px; }
   .meta strong { color: var(--ink); }
   .state { font-weight: 600; }
   .approved .state { color: var(--accent); }
-  .name { display: flex; gap: 8px; align-items: center; }
-  .name input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 6px 9px;
-                border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
-  .choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-  .choices button { font-size: 13px; padding: 3px 9px; text-align: left; }
-  .choices span { color: var(--muted); margin-right: 4px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+  .row label { color: var(--muted); }
+  .row select { min-width: 0; max-width: 100%; flex: 1 1 260px; }
+  .small { font-size: 13px; color: var(--muted); }
   .warn { color: var(--warn); font-size: 13px; margin: 4px 0 0; }
+  textarea { width: 100%; font: inherit; padding: 6px 9px; border: 1px solid var(--line);
+             border-radius: 6px; background: var(--bg); color: var(--ink); resize: vertical; min-height: 2.6em; }
+  .plan { background: var(--plan); border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
+  .plan p { margin: 0 0 6px; }
+  .plan ul { margin: 0 0 8px; padding-left: 20px; }
   .strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px;
            margin: 10px 0; }
   .strip img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px;
@@ -66,7 +70,7 @@
 <body>
 <header>
   <div class="bar">
-    <h1>Album proposals</h1>
+    <h1>Album review</h1>
     <span class="counts" id="counts">Loading proposals ...</span>
     <div class="filters" role="group" aria-label="Show">
       <button data-f="pending" aria-pressed="true">To review</button>
@@ -77,87 +81,135 @@
   </div>
 </header>
 <main>
-  <p class="hint">Only items in no album are grouped; your albums are not touched. Changes save
-    as you go. When done, stop the page and run <code>immich-albums apply</code>: it lists the
-    approved albums and asks before creating anything.</p>
+  <p class="hint">Each group holds photos that are in no album. Pick one of your albums, or write a
+    note (English or Indonesian), for example "this belongs to &lt;album&gt;", "split per day",
+    "merge with the previous group" or "skip". The local model reads it and shows what it
+    understood; nothing happens until you confirm. No album is ever created. When done, stop the
+    page and run <code>immich-albums apply</code>: it lists what goes where and asks first.</p>
   <div id="list"></div>
 </main>
 <script>
 const token = new URLSearchParams(location.search).get("t") || "";
 const q = (path) => path + (path.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(token);
 let data = null, filter = "pending";
-const expanded = new Set();
+const expanded = new Set(), busy = new Set(), errors = {}, serverNote = new Set();
 
 async function call(path, body) {
   const res = await fetch(q(path), body ? {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
   } : {});
   const out = await res.json().catch(() => ({ error: "HTTP " + res.status }));
-  if (!res.ok) throw new Error(out.error || "HTTP " + res.status);
+  if (!res.ok && !out.proposals) throw new Error(out.error || "HTTP " + res.status);
   return out;
+}
+
+async function post(p, path, body = {}) {
+  busy.add(p.key); delete errors[p.key]; render();
+  try {
+    const out = await call(path, { key: p.key, ...body });
+    data = out;
+    if (out.error) errors[p.key] = out.error;
+    // After a merge or split the server's note is the one to show.
+    if (path !== "/note") serverNote.add(p.key);
+  } catch (e) { errors[p.key] = e.message; }
+  busy.delete(p.key); render();
 }
 
 function el(tag, attrs = {}, ...kids) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
+    if (v === false || v == null) continue;
     if (k === "class") node.className = v;
     else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
-    else node.setAttribute(k, v);
+    else node.setAttribute(k, v === true ? "" : v);
   }
   for (const kid of kids) if (kid != null) node.append(kid);
   return node;
 }
 
-function dupes() {
-  const seen = {};
-  for (const p of data.proposals) if (p.status === "approved") {
-    const k = p.name.trim().toLowerCase(); seen[k] = (seen[k] || 0) + 1;
+const album = (id) => data.albums.find((a) => a.id === id);
+const albumLabel = (a) => a.name + (a.shared ? " (shared)" : "");
+
+function planLines(plan) {
+  const lines = [];
+  if (plan.structure === "split_by_day") lines.push("Split this group into one group per day.");
+  if (plan.structure === "merge_previous") lines.push("Merge this group with the previous one.");
+  if (plan.structure === "merge_next") lines.push("Merge this group with the next one.");
+  if (plan.target === "album") {
+    const a = album(plan.album);
+    lines.push("Add to album: " + (a ? albumLabel(a) : "unknown") + ", and approve.");
+    if (a && a.shared) lines.push("That album is shared: the other account will see these photos.");
   }
-  return seen;
+  if (plan.target === "no_album") lines.push("Leave in no album (stays in Timeline); mark skipped.");
+  return lines;
 }
 
-async function update(p, change) {
-  try { data = await call("/update", { key: p.key, ...change }); render(); }
-  catch (e) { alert("Not saved: " + e.message); }
+function planNotes(plan) {
+  const out = [];
+  if (plan.unknown_album) out.push(`The note names "${plan.unknown_album}", which is not one of your albums. Nothing is created; pick an existing album.`);
+  return out;
 }
 
-function card(p, dup) {
-  const input = el("input", { type: "text", value: p.name, maxlength: "100",
-    "aria-label": "Album name", onchange: (e) => update(p, { name: e.target.value }) });
-  const choice = (label, value) => value ? el("button", {
-    type: "button", "aria-pressed": String(p.name === value),
-    onclick: () => update(p, { name: value })
-  }, el("span", {}, label), value) : null;
-  const ids = expanded.has(p.key) ? p.all : p.strip;
-  const warn = [];
-  if (p.exists) warn.push("An album with this name already exists.");
-  if (dup[p.name.trim().toLowerCase()] > 1 && p.status === "approved") warn.push("Another approved proposal has this name.");
-  if (/ - .* - /.test(p.name)) warn.push("More than one \" - \": the first part reads as a group prefix.");
+function card(p) {
+  const working = busy.has(p.key);
+  const select = el("select", { "aria-label": "Album", disabled: working,
+    onchange: (e) => post(p, "/update", { target: e.target.value || null }) },
+    el("option", { value: "" }, "No album (stays in Timeline)"),
+    ...data.albums.map((a) => el("option", { value: a.id, selected: a.id === p.target }, albumLabel(a))));
+  const note = el("textarea", { rows: "2", maxlength: "1000", "aria-label": "Note for the local model",
+    placeholder: "Note for the local model (optional)" });
+  note.value = p.note || "";
+  const target = album(p.target), sug = p.suggestion && album(p.suggestion.album);
   const status = { pending: "To review", approved: "Approved", skipped: "Skipped" }[p.status];
+  const ids = expanded.has(p.key) ? p.all : p.strip;
+  let plan = null;
+  if (p.plan) {
+    const lines = planLines(p.plan);
+    plan = el("div", { class: "plan", role: "region", "aria-label": "What the model understood" },
+      el("p", {}, p.plan.understood ? "The local model understood:" :
+        "The local model could not map the whole note. Edit the note, or pick the album yourself."),
+      lines.length ? el("ul", {}, ...lines.map((l) => el("li", {}, l))) : null,
+      ...planNotes(p.plan).map((n) => el("p", { class: "warn" }, n)),
+      el("div", { class: "actions" },
+        lines.length ? el("button", { type: "button", class: "primary", disabled: working,
+          onclick: () => post(p, "/confirm") }, "Confirm") : null,
+        el("button", { type: "button", disabled: working, onclick: () => post(p, "/discard") }, "Discard")));
+  }
   return el("article", { class: p.status },
     el("div", { class: "meta" },
       el("span", { class: "state" }, status),
       el("strong", {}, p.place),
-      el("span", {}, p.start.slice(0, 10) + (p.end.slice(0, 10) !== p.start.slice(0, 10) ? " to " + p.end.slice(0, 10) : "")),
+      el("span", {}, p.dates),
       el("span", {}, p.count + " items" + (p.videos ? ", " + p.videos + " videos" : "")),
       el("span", {}, p.away ? "away from home" : "at home")),
-    el("div", { class: "name" }, input),
-    el("div", { class: "choices" }, choice("Rule:", p.rule_name), choice("Model idea:", p.model_name)),
-    ...warn.map((w) => el("p", { class: "warn" }, w)),
+    el("div", { class: "row" }, el("label", {}, "Album"), select),
+    sug ? el("p", { class: "small" }, `Suggested: ${albumLabel(sug)}, which already has ${p.suggestion.matches} items from these days.`) : null,
+    target && target.shared ? el("p", { class: "warn" }, "Shared album: the other account will see these photos.") : null,
+    note,
+    el("div", { class: "row" },
+      el("button", { type: "button", disabled: working || data.game_mode,
+        title: data.game_mode ? "Game mode is on: the local model is off" : null,
+        onclick: () => post(p, "/note", { note: note.value }) },
+        working ? "Working ..." : "Ask the local model"),
+      data.game_mode ? el("span", { class: "small" }, "Game mode is on: pick the album yourself.") : null),
+    plan,
+    errors[p.key] ? el("p", { class: "warn", role: "alert" }, errors[p.key]) : null,
     el("div", { class: "strip" }, ...ids.map((id) =>
       el("img", { src: q("/thumb/" + id), loading: "lazy", alt: "", width: "96", height: "96" }))),
     el("div", { class: "actions" },
-      p.status !== "approved" ? el("button", { type: "button", class: "approve",
-        onclick: () => update(p, { name: input.value, status: "approved" }) }, "Approve") : null,
-      p.status !== "skipped" ? el("button", { type: "button",
-        onclick: () => update(p, { status: "skipped" }) }, "Skip") : null,
-      p.status !== "pending" ? el("button", { type: "button",
-        onclick: () => update(p, { status: "pending" }) }, "Back to review") : null,
-      el("button", { type: "button", title: "Join this proposal with the next one, and any small groups between them",
-        onclick: async () => {
-          try { data = await call("/merge", { key: p.key }); render(); }
-          catch (e) { alert("Not merged: " + e.message); }
-        } }, "Merge with next"),
+      p.status !== "approved" ? el("button", { type: "button", class: "primary",
+        disabled: working || !p.target, title: p.target ? null : "Pick an album first",
+        onclick: () => post(p, "/update", { status: "approved" }) }, "Approve") : null,
+      p.status !== "skipped" ? el("button", { type: "button", disabled: working,
+        onclick: () => post(p, "/update", { status: "skipped" }) }, "Skip") : null,
+      p.status !== "pending" ? el("button", { type: "button", disabled: working,
+        onclick: () => post(p, "/update", { status: "pending" }) }, "Back to review") : null,
+      el("button", { type: "button", disabled: working,
+        onclick: () => post(p, "/merge", { dir: "prev" }) }, "Merge with previous"),
+      el("button", { type: "button", disabled: working,
+        onclick: () => post(p, "/merge", { dir: "next" }) }, "Merge with next"),
+      p.days > 1 ? el("button", { type: "button", disabled: working,
+        onclick: () => post(p, "/split") }, `Split by day (${p.days})`) : null,
       p.all.length > p.strip.length ? el("button", { type: "button", class: "more",
         onclick: () => { expanded.has(p.key) ? expanded.delete(p.key) : expanded.add(p.key); render(); }
       }, expanded.has(p.key) ? "Show fewer" : "Show all " + p.all.length) : null));
@@ -169,12 +221,20 @@ function render() {
   document.getElementById("counts").textContent =
     `${by.pending} to review, ${by.approved} approved, ${by.skipped} skipped` +
     (data.small ? ` · ${data.small} small groups stay in Timeline` : "");
+  // Keep typed-but-unsent notes across re-renders.
+  const drafts = {};
+  for (const a of document.querySelectorAll("article[data-key]")) {
+    const t = a.querySelector("textarea"); if (t) drafts[a.dataset.key] = t.value;
+  }
+  const shown = data.proposals.filter((p) => filter === "all" || p.status === filter || busy.has(p.key) || errors[p.key]);
   const list = document.getElementById("list");
-  const shown = data.proposals.filter((p) => filter === "all" || p.status === filter);
-  const dup = dupes();
-  list.replaceChildren(...(shown.length ? shown.map((p) => card(p, dup)) : [el("p", { class: "empty" },
-    data.proposals.length ? "Nothing here. Pick another filter above."
+  list.replaceChildren(...(shown.length ? shown.map((p) => {
+    const c = card(p); c.dataset.key = p.key;
+    if (p.key in drafts && !serverNote.has(p.key)) c.querySelector("textarea").value = drafts[p.key];
+    return c;
+  }) : [el("p", { class: "empty" }, data.proposals.length ? "Nothing here. Pick another filter above."
       : "No proposals. Run immich-albums propose, then reload this page.")]));
+  serverNote.clear();
 }
 
 for (const b of document.querySelectorAll(".filters button")) {

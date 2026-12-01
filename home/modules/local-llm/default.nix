@@ -112,12 +112,13 @@ let
     exec ${immichAskMcp}/bin/immich-ask-mcp --ask "$@"
   '';
 
-  # `immich-albums propose|review|apply`: reviewed album proposals for assets
-  # in no album. Rules group them (time gaps at home, trips away from the
-  # most common city); the local vision model only suggests a title from four
-  # thumbnails. The review page binds 127.0.0.1 with a per-run token; nothing
-  # is created until `apply` and its y/N. Albums become folders on disk via
-  # the storage template, so creation stays deliberate. See immich-albums.py.
+  # `immich-albums propose|review|apply`: files assets that are in no album
+  # into albums that already exist; it never creates one (the user decides
+  # which albums exist, and album names become folders via the storage
+  # template). Rules group the assets and suggest an album by day overlap;
+  # the local model only reads the user's per-group notes into actions the
+  # page shows for confirmation. The page binds 127.0.0.1 with a per-run
+  # token; nothing changes in Immich until `apply` and its y/N.
   immichAlbums = pkgs.writeShellScriptBin "immich-albums" ''
     export GAME_MODE_STATE="${stateDir}/on"
     export IMMICH_KEY_FILE="${config.home.homeDirectory}/.config/immich/api.key"
