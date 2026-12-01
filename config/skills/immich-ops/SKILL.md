@@ -188,7 +188,9 @@ Result: `/mnt/nas/immich/library/<user>/Albums/<album>/…` and
   on the page), then `immich-albums apply` (lists and asks y/N). It only adds
   to existing albums. Never create albums: the user decides which exist, and
   names become folders. The user runs `review` and answers `apply`; an agent
-  may run `propose`. Details in AGENTS.md.
+  may run `propose`. Photos marked to delete on that page go to the Immich
+  trash only through `apply`'s separate y/N; never answer it for the user.
+  Details in AGENTS.md.
 
 ## Deleting safely
 

@@ -9,12 +9,12 @@
   :root {
     color-scheme: light dark;
     --bg: #f6f5f2; --card: #fff; --ink: #1c1b19; --muted: #5f5c55; --line: #dcd8cf;
-    --accent: #2f6b4f; --accent-ink: #fff; --warn: #9a3412; --plan: #eef4f0;
+    --accent: #2f6b4f; --accent-ink: #fff; --warn: #9a3412; --plan: #eef4f0; --danger: #b42318;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #161614; --card: #1f1f1c; --ink: #ecebe6; --muted: #a8a49a; --line: #34332f;
-      --accent: #6fbf94; --accent-ink: #0f1a14; --warn: #f0a37a; --plan: #1c2a22;
+      --accent: #6fbf94; --accent-ink: #0f1a14; --warn: #f0a37a; --plan: #1c2a22; --danger: #ff8a80;
     }
   }
   * { box-sizing: border-box; }
@@ -65,6 +65,11 @@
                background: var(--line); display: block; }
   .thumb[aria-pressed="true"] { border-color: var(--warn); background: none; }
   .thumb[aria-pressed="true"] img { opacity: .3; }
+  .thumb.doomed { border-color: var(--danger); }
+  .thumb.doomed img { opacity: .3; }
+  .thumb.doomed span { color: var(--danger); }
+  .mode { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+  .mode button { font-size: 13px; padding: 3px 9px; }
   .thumb span { position: absolute; inset: auto 4px 4px 4px; font-size: 12px; font-weight: 600;
                 color: var(--warn); background: var(--card); border-radius: 3px; padding: 1px 4px; }
   .cands { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
@@ -101,7 +106,7 @@
 const token = new URLSearchParams(location.search).get("t") || "";
 const q = (path) => path + (path.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(token);
 let data = null, filter = "pending";
-const lastClick = {};
+const lastClick = {}, mode = {};
 const expanded = new Set(), busy = new Set(), errors = {}, serverNote = new Set();
 
 async function call(path, body) {
@@ -171,9 +176,11 @@ function card(p) {
   note.value = p.note || "";
   const target = album(p.target), sug = p.suggestion && album(p.suggestion.album);
   const status = { pending: "To review", approved: "Approved", skipped: "Skipped" }[p.status];
-  const out = new Set(p.excluded || []);
-  // Excluded items always show, so they can be put back.
-  const ids = expanded.has(p.key) ? p.all : p.all.filter((id) => out.has(id) || p.strip.includes(id));
+  const out = new Set(p.excluded || []), doomed = new Set(p.delete || []);
+  const deleting = mode[p.key] === "delete";
+  // Left-out and to-delete items always show, so they can be put back.
+  const ids = expanded.has(p.key) ? p.all
+    : p.all.filter((id) => out.has(id) || doomed.has(id) || p.strip.includes(id));
   const toggle = (id, ev) => {
     let pick = [id];
     const from = lastClick[p.key];
@@ -182,7 +189,8 @@ function card(p) {
       pick = ids.slice(a, b + 1);
     }
     lastClick[p.key] = id;
-    post(p, "/exclude", { ids: pick, exclude: !out.has(id) });
+    if (deleting) post(p, "/delete", { ids: pick, delete: !doomed.has(id) });
+    else post(p, "/exclude", { ids: pick, exclude: !out.has(id) });
   };
   const cands = (p.candidates || []).filter((c) => album(c.album));
   let plan = null;
@@ -206,7 +214,7 @@ function card(p) {
       el("strong", {}, p.place),
       el("span", {}, p.dates),
       el("span", {}, p.count + " items" + (p.videos ? ", " + p.videos + " videos" : "") +
-        (out.size ? `, ${out.size} left out` : "")),
+        (out.size ? `, ${out.size} left out` : "") + (doomed.size ? `, ${doomed.size} to delete` : "")),
       el("span", {}, p.away ? "away from home" : "at home")),
     el("div", { class: "row" }, el("label", {}, "Album"), select),
     cands.length > 1 ? el("div", { class: "cands" },
@@ -226,13 +234,24 @@ function card(p) {
       data.game_mode ? el("span", { class: "small" }, "Game mode is on: pick the album yourself.") : null),
     plan,
     errors[p.key] ? el("p", { class: "warn", role: "alert" }, errors[p.key]) : null,
-    el("p", { class: "small" }, "Click a photo to leave it out (shift-click for a range). Left-out photos stay in no album and come back in the next review."),
+    el("div", { class: "mode", role: "group", "aria-label": "What a click on a photo does" },
+      el("span", { class: "small" }, "Click a photo to:"),
+      el("button", { type: "button", "aria-pressed": String(!deleting),
+        onclick: () => { mode[p.key] = "out"; render(); } }, "Leave out"),
+      el("button", { type: "button", "aria-pressed": String(deleting),
+        onclick: () => { mode[p.key] = "delete"; render(); } }, "Mark to delete"),
+      el("span", { class: "small" }, "Shift-click for a range.")),
+    el("p", { class: "small" }, deleting
+      ? "Marked photos go to the Immich trash only when you run apply and answer its separate question; Trash keeps them 30 days."
+      : "Left-out photos stay in no album and come back in the next review."),
     el("div", { class: "strip" }, ...ids.map((id, n) =>
-      el("button", { type: "button", class: "thumb", disabled: working, "aria-pressed": String(out.has(id)),
-        "aria-label": (out.has(id) ? "Put back photo " : "Leave out photo ") + (p.all.indexOf(id) + 1),
+      el("button", { type: "button", class: "thumb" + (doomed.has(id) ? " doomed" : ""), disabled: working,
+        "aria-pressed": String(deleting ? doomed.has(id) : out.has(id)),
+        "aria-label": (deleting ? (doomed.has(id) ? "Unmark photo " : "Mark to delete photo ")
+          : (out.has(id) ? "Put back photo " : "Leave out photo ")) + (p.all.indexOf(id) + 1),
         onclick: (ev) => toggle(id, ev) },
         el("img", { src: q("/thumb/" + id), loading: "lazy", alt: "", width: "96", height: "96" }),
-        out.has(id) ? el("span", {}, "Left out") : null))),
+        doomed.has(id) ? el("span", {}, "To delete") : out.has(id) ? el("span", {}, "Left out") : null))),
     el("div", { class: "actions" },
       p.status !== "approved" ? el("button", { type: "button", class: "primary",
         disabled: working || !p.target, title: p.target ? null : "Pick an album first",
@@ -249,6 +268,8 @@ function card(p) {
         onclick: () => post(p, "/split") }, `Split by day (${p.days})`) : null,
       out.size ? el("button", { type: "button", disabled: working,
         onclick: () => post(p, "/exclude", { ids: [...out], exclude: false }) }, `Put back all ${out.size}`) : null,
+      doomed.size ? el("button", { type: "button", disabled: working,
+        onclick: () => post(p, "/delete", { ids: [...doomed], delete: false }) }, `Unmark all ${doomed.size} to delete`) : null,
       p.all.length > p.strip.length ? el("button", { type: "button", class: "more",
         onclick: () => { expanded.has(p.key) ? expanded.delete(p.key) : expanded.add(p.key); render(); }
       }, expanded.has(p.key) ? "Show fewer" : "Show all " + p.all.length) : null));
@@ -259,7 +280,8 @@ function render() {
   for (const p of data.proposals) by[p.status]++;
   document.getElementById("counts").textContent =
     `${by.pending} to review, ${by.approved} approved, ${by.skipped} skipped` +
-    (data.small ? ` · ${data.small} small groups stay in Timeline` : "");
+    (data.small ? ` · ${data.small} small groups stay in Timeline` : "") +
+    (data.delete_total ? ` · ${data.delete_total} marked to delete` : "");
   // Keep typed-but-unsent notes across re-renders.
   const drafts = {};
   for (const a of document.querySelectorAll("article[data-key]")) {

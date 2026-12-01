@@ -273,7 +273,8 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   `home/modules/local-llm`, `immich-albums.py` + `immich-albums.html`) files
   the key owner's assets that are in no album into albums that already
   exist. It never creates, renames or deletes an album: the user decides
-  which albums exist. Only that account is covered (the key is the admin's).
+  which albums exist. The only destructive action is moving photos the user
+  marked to the Immich trash (below). Only that account is covered (the key is the admin's).
   `propose` groups by rules, not a model: the most common city is home
   (override with `--home CITY`, remembered); at home a gap over 6 h starts a
   new event, away from home shots up to 48 h apart in one country form a
@@ -286,10 +287,12 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   proxied only for proposal assets): pick an album from a dropdown (shared
   albums marked, since adding exposes the items to the other account), skip,
   merge with the previous/next group (small groups between are included),
-  split by day, or click thumbnails to leave photos out (shift-click for a
-  range). Left-out photos stay in no album: they stay left out across
-  `propose` re-runs and come back for review once their group is applied. A
-  free-text note per group (English or Indonesian) is read by
+  split by day, or click thumbnails (shift-click for a range) in one of two
+  modes: leave out, or mark to delete. Left-out photos stay in no album: they stay left out across
+  `propose` re-runs and come back for review once their group is applied.
+  Delete marks are kept on the state, not on a group, so applying, merging,
+  splitting or a `propose` re-run never drops one; a mark and a leave-out
+  exclude each other. A free-text note per group (English or Indonesian) is read by
   `qwen3.5-immich:2b` through Ollama's `/api/chat` (`think: false`, JSON
   schema, temperature 0): it returns the album named in the note, a
   structure change (split by day, merge previous/next) and a target (album,
@@ -311,8 +314,12 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   still in no album and the album still exists, lists additions per album
   (shared and left-out counts marked), and adds them with `PUT /api/albums/{id}/assets` only on
   `y`. Files move to `Albums/<album>/` at the next storage migration (03:30).
+  Then, with its own y/N, `apply` lists the photos marked to delete per group
+  and moves those still in no album to the Immich trash
+  (`DELETE /api/assets`, `force: false`): restorable for 30 days, then gone
+  for good (one copy of the library). "n" keeps the marks for next time.
   State: `~/.local/state/immich-albums/proposals.json` (0600; asset IDs,
-  places, notes, left-out IDs). Re-running `propose` keeps notes and album picks for groups
+  places, notes, left-out and delete-marked IDs). Re-running `propose` keeps notes and album picks for groups
   that start with the same asset, and approvals only for unchanged groups;
   merges and splits are redone from the rules.
 - Gaming: `game-mode on|off|status` (from `home/modules/local-llm`) frees the

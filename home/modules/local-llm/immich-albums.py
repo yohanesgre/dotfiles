@@ -258,13 +258,14 @@ def visible(state):
 
 
 def cmd_propose(args):
-    old, applied, home = {}, [], args.home
+    old, applied, home, prev_delete = {}, [], args.home, []
     try:
         with open(FILE) as handle:
             prev = json.load(handle)
         if prev.get("version") == 2:
             old = {p["key"]: p for p in prev["groups"]}
             applied = prev.get("applied", [])
+            prev_delete = prev.get("delete", [])
         home = args.home or prev.get("home")
     except FileNotFoundError:
         pass
@@ -298,8 +299,14 @@ def cmd_propose(args):
                 keep["status"] = prev.get("status", "pending")
         groups.append(fresh(g["items"], g["away"], days, **keep))
 
+    # Delete marks live on the state, not on a group, so applying, merging,
+    # splitting or regrouping never drops one; only assets still in no album
+    # keep theirs.
+    free = {a["id"] for a in assets}
+    marked = [i for i in prev_delete if i in free]
     state = {
         "version": 2,
+        "delete": marked,
         "created": dt.datetime.now().isoformat(timespec="seconds"),
         "min": args.min,
         "home": home,
@@ -452,6 +459,11 @@ def facts(p, known, days):
         lines.append(
             f"The owner left out {len(p['excluded'])} of them; those stay in no album "
             "and come back in the next review."
+        )
+    if p.get("delete"):
+        lines.append(
+            f"The owner marked {len(p['delete'])} of them to be moved to the trash "
+            "when apply runs."
         )
     target = known.get(p.get("target"))
     if target:
@@ -643,15 +655,16 @@ def unload():
 
 
 def public(state, known):
-    out = []
+    out, marked = [], set(state.get("delete", []))
     for p in visible(state):
+        p["delete"] = [a["id"] for a in p["assets"] if a["id"] in marked]
         out.append(
             {
                 k: p.get(k)
                 for k in (
                     "key", "away", "place", "start", "end", "dates", "count", "videos",
                     "days", "status", "target", "suggestion", "candidates", "note", "plan",
-                    "pinned", "excluded",
+                    "pinned", "excluded", "delete",
                 )
             }
             | {"strip": samples(p["assets"], STRIP), "all": [a["id"] for a in p["assets"]]}
@@ -660,6 +673,7 @@ def public(state, known):
         "proposals": out,
         "albums": sorted(known.values(), key=lambda a: a["name"].casefold()),
         "small": len(state["groups"]) - len(out),
+        "delete_total": len(marked),
         "game_mode": game_mode(),
     }
 
@@ -744,8 +758,9 @@ class Review(http.server.BaseHTTPRequestHandler):
             if body.get("status") in ("pending", "approved", "skipped"):
                 if body["status"] == "approved" and not p["target"]:
                     return self.json({"error": "pick an album first"}, 400)
-                if body["status"] == "approved" and len(p.get("excluded", [])) >= p["count"]:
-                    return self.json({"error": "every item is left out"}, 400)
+                gone = set(p.get("excluded", [])) | set(state.get("delete", []))
+                if body["status"] == "approved" and all(a["id"] in gone for a in p["assets"]):
+                    return self.json({"error": "every item is left out or marked to delete"}, 400)
                 p["status"] = body["status"]
         elif path == "/exclude":
             # Excluded items stay in no album; they are regrouped and come
@@ -755,8 +770,20 @@ class Review(http.server.BaseHTTPRequestHandler):
             now = set(p.get("excluded", []))
             now = now | set(chosen) if body.get("exclude", True) else now - set(chosen)
             p["excluded"] = [a["id"] for a in p["assets"] if a["id"] in now]
+            if body.get("exclude", True):
+                state["delete"] = [i for i in state.get("delete", []) if i not in chosen]
             if len(p.get("excluded", [])) >= p["count"] and p["status"] == "approved":
                 p["status"] = "pending"
+        elif path == "/delete":
+            # A mark only: the assets go to the Immich trash when `apply`
+            # runs and the owner answers its separate y/N.
+            ids = {a["id"] for a in p["assets"]}
+            chosen = {i for i in body.get("ids", []) if i in ids}
+            marked = set(state.get("delete", []))
+            marked = marked | chosen if body.get("delete", True) else marked - chosen
+            state["delete"] = sorted(marked)
+            if body.get("delete", True):
+                p["excluded"] = [i for i in p.get("excluded", []) if i not in chosen]
         elif path == "/note":
             p["note"] = str(body.get("note", ""))[:NOTE_MAX].strip()
             p["plan"] = None
@@ -816,15 +843,25 @@ def cmd_review(args):
 
 def cmd_apply(args):
     state = load()
+    marked = set(state.get("delete", []))
     todo = [p for p in visible(state) if p["status"] == "approved" and p.get("target")]
-    if not todo:
-        print("Nothing approved. Pick albums and approve on 'immich-albums review'.")
+    if not todo and not marked:
+        print("Nothing approved or marked to delete. Use 'immich-albums review' first.")
         return
     known = albums()
     free = {a["id"] for a in unalbumed()}
+    if todo:
+        add_to_albums(state, todo, known, free, marked)
+    else:
+        print("No approved groups to add to albums.")
+    if marked:
+        move_to_trash(state, marked, free)
+
+
+def add_to_albums(state, todo, known, free, marked):
     plan = collections.defaultdict(list)
     for p in todo:
-        out = set(p.get("excluded", []))
+        out = set(p.get("excluded", [])) | marked
         ids = [a["id"] for a in p["assets"] if a["id"] in free and a["id"] not in out]
         if p["target"] not in known:
             print(f"skip  {p['dates']}: its album no longer exists; pick another")
@@ -842,9 +879,11 @@ def cmd_apply(args):
         print(f"  {album['name']}  +{total} items from {len(parts)} group(s){shared}")
         for p, ids in parts:
             left = len(p.get("excluded", []))
-            gone = p["count"] - left - len(ids)
+            doomed = sum(a["id"] in marked for a in p["assets"])
+            gone = p["count"] - left - doomed - len(ids)
             extra = f", {gone} now elsewhere" if gone else ""
             extra += f", {left} left out (back next review)" if left else ""
+            extra += f", {doomed} marked to delete (asked next)" if doomed else ""
             print(f"      {p['dates']}, {p['place']}: {len(ids)}{extra}")
     print(
         "\nAdd these items to the albums above? They are your existing albums; "
@@ -852,7 +891,7 @@ def cmd_apply(args):
         "Files move to Albums/<album>/ on disk at the next storage migration (nightly 03:30)."
     )
     if input("[y/N] ").strip().lower() not in ("y", "yes"):
-        print("Nothing changed.")
+        print("No album changed.")
         return
     added = 0
     for album_id, parts in plan.items():
@@ -875,6 +914,56 @@ def cmd_apply(args):
         print(f"added  {name}: {len(ok)}" + (f" ({missed} failed)" if missed else ""))
     print(f"\n{added} items added. Files move at 03:30, or start Storage Template "
           "Migration now under Administration > Jobs.")
+
+
+def move_to_trash(state, marked, free):
+    """Move the marked assets to the Immich trash after their own y/N. Only
+    assets still in no album are touched; the trash keeps them 30 days."""
+    where = collections.Counter()
+    when_place = {}
+    for p in state["groups"] + state.get("applied", []):
+        for a in p["assets"]:
+            if a["id"] in marked and a["id"] not in when_place:
+                when_place[a["id"]] = f"{p['dates']}, {p['place']}"
+    ids = [i for i in sorted(marked) if i in free]
+    skipped = len(marked) - len(ids)
+    for i in ids:
+        where[when_place.get(i, "elsewhere")] += 1
+    if not ids:
+        print("\nThe photos marked to delete are no longer in no album; nothing to delete.")
+        state["delete"] = []
+        save(state)
+        return
+    print(f"\n  Move {len(ids)} photos and videos to the Immich trash:")
+    for label, n in sorted(where.items()):
+        print(f"      {label}: {n}")
+    if skipped:
+        print(f"      ({skipped} marked ones are no longer in no album; they are not touched)")
+    print(
+        "\nThey can be restored from Trash in Immich for 30 days; after that Immich "
+        "deletes them for good. This library has no other copy."
+    )
+    if input("Move them to the trash? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Nothing deleted; the marks stay for next time.")
+        return
+    try:
+        immich("DELETE", "/assets", {"ids": ids, "force": False}, raw=True, timeout=120)
+    except urllib.error.HTTPError as err:
+        print(f"failed: HTTP {err.code}; nothing was marked done")
+        return
+    done = set(ids)
+    state["delete"] = []
+    for p in list(state["groups"]):
+        p["assets"] = [a for a in p["assets"] if a["id"] not in done]
+        p["excluded"] = [i for i in p.get("excluded", []) if i not in done]
+        if not p["assets"]:
+            state["groups"].remove(p)
+            continue
+        if p["key"] in done:
+            p["key"] = p["assets"][0]["id"]
+        describe(p)
+    save(state)
+    print(f"{len(ids)} moved to the trash (restore under Trash in Immich within 30 days).")
 
 
 def main():
