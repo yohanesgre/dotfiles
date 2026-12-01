@@ -112,6 +112,20 @@ let
     exec ${immichAskMcp}/bin/immich-ask-mcp --ask "$@"
   '';
 
+  # `immich-albums propose|review|apply`: reviewed album proposals for assets
+  # in no album. Rules group them (time gaps at home, trips away from the
+  # most common city); the local vision model only suggests a title from four
+  # thumbnails. The review page binds 127.0.0.1 with a per-run token; nothing
+  # is created until `apply` and its y/N. Albums become folders on disk via
+  # the storage template, so creation stays deliberate. See immich-albums.py.
+  immichAlbums = pkgs.writeShellScriptBin "immich-albums" ''
+    export GAME_MODE_STATE="${stateDir}/on"
+    export IMMICH_KEY_FILE="${config.home.homeDirectory}/.config/immich/api.key"
+    export IMMICH_ASK_MODEL="${model}"
+    export IMMICH_ALBUMS_PAGE=${./immich-albums.html}
+    exec ${pkgs.python3}/bin/python3 -I ${./immich-albums.py} "$@"
+  '';
+
   # `game-mode on|off|status` frees the RTX 3050 for games: unloads every
   # Ollama model, pauses the GPU-backed Immich queues, and stops the ML
   # container (an idle CUDA context alone holds ~0.8 GB). The gallery stays
@@ -233,6 +247,7 @@ in
     immichChat
     immichAskMcp
     immichAsk
+    immichAlbums
 
     gameMode
   ];

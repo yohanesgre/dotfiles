@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Album proposals</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f5f2; --card: #fff; --ink: #1c1b19; --muted: #5f5c55; --line: #dcd8cf;
+    --accent: #2f6b4f; --accent-ink: #fff; --skip: #8a8478; --warn: #9a3412;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161614; --card: #1f1f1c; --ink: #ecebe6; --muted: #a8a49a; --line: #34332f;
+      --accent: #6fbf94; --accent-ink: #0f1a14; --skip: #7d786d; --warn: #f0a37a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { position: sticky; top: 0; z-index: 1; background: var(--bg);
+           border-bottom: 1px solid var(--line); padding: 12px 16px; }
+  .bar { max-width: 1100px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 8px 20px;
+         align-items: baseline; }
+  h1 { font-size: 18px; margin: 0; }
+  .counts { color: var(--muted); }
+  .filters { display: flex; gap: 4px; margin-left: auto; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  .hint { color: var(--muted); margin: 0 0 16px; }
+  code { font-size: 13px; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+           border-radius: 6px; padding: 5px 11px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  button.approve { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  article { background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+            padding: 14px; margin-bottom: 12px; }
+  article.approved { border-color: var(--accent); }
+  article.skipped { opacity: .6; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); margin-bottom: 8px; }
+  .meta strong { color: var(--ink); }
+  .state { font-weight: 600; }
+  .approved .state { color: var(--accent); }
+  .name { display: flex; gap: 8px; align-items: center; }
+  .name input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 6px 9px;
+                border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+  .choices { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .choices button { font-size: 13px; padding: 3px 9px; text-align: left; }
+  .choices span { color: var(--muted); margin-right: 4px; }
+  .warn { color: var(--warn); font-size: 13px; margin: 4px 0 0; }
+  .strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px;
+           margin: 10px 0; }
+  .strip img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px;
+               background: var(--line); display: block; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .actions .more { margin-left: auto; }
+  .empty, .error { padding: 32px 0; color: var(--muted); }
+  .error { color: var(--warn); }
+  @media (max-width: 560px) { .filters { margin-left: 0; } .actions .more { margin-left: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>Album proposals</h1>
+    <span class="counts" id="counts">Loading proposals ...</span>
+    <div class="filters" role="group" aria-label="Show">
+      <button data-f="pending" aria-pressed="true">To review</button>
+      <button data-f="approved" aria-pressed="false">Approved</button>
+      <button data-f="skipped" aria-pressed="false">Skipped</button>
+      <button data-f="all" aria-pressed="false">All</button>
+    </div>
+  </div>
+</header>
+<main>
+  <p class="hint">Only items in no album are grouped; your albums are not touched. Changes save
+    as you go. When done, stop the page and run <code>immich-albums apply</code>: it lists the
+    approved albums and asks before creating anything.</p>
+  <div id="list"></div>
+</main>
+<script>
+const token = new URLSearchParams(location.search).get("t") || "";
+const q = (path) => path + (path.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(token);
+let data = null, filter = "pending";
+const expanded = new Set();
+
+async function call(path, body) {
+  const res = await fetch(q(path), body ? {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body)
+  } : {});
+  const out = await res.json().catch(() => ({ error: "HTTP " + res.status }));
+  if (!res.ok) throw new Error(out.error || "HTTP " + res.status);
+  return out;
+}
+
+function el(tag, attrs = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  for (const kid of kids) if (kid != null) node.append(kid);
+  return node;
+}
+
+function dupes() {
+  const seen = {};
+  for (const p of data.proposals) if (p.status === "approved") {
+    const k = p.name.trim().toLowerCase(); seen[k] = (seen[k] || 0) + 1;
+  }
+  return seen;
+}
+
+async function update(p, change) {
+  try { data = await call("/update", { key: p.key, ...change }); render(); }
+  catch (e) { alert("Not saved: " + e.message); }
+}
+
+function card(p, dup) {
+  const input = el("input", { type: "text", value: p.name, maxlength: "100",
+    "aria-label": "Album name", onchange: (e) => update(p, { name: e.target.value }) });
+  const choice = (label, value) => value ? el("button", {
+    type: "button", "aria-pressed": String(p.name === value),
+    onclick: () => update(p, { name: value })
+  }, el("span", {}, label), value) : null;
+  const ids = expanded.has(p.key) ? p.all : p.strip;
+  const warn = [];
+  if (p.exists) warn.push("An album with this name already exists.");
+  if (dup[p.name.trim().toLowerCase()] > 1 && p.status === "approved") warn.push("Another approved proposal has this name.");
+  if (/ - .* - /.test(p.name)) warn.push("More than one \" - \": the first part reads as a group prefix.");
+  const status = { pending: "To review", approved: "Approved", skipped: "Skipped" }[p.status];
+  return el("article", { class: p.status },
+    el("div", { class: "meta" },
+      el("span", { class: "state" }, status),
+      el("strong", {}, p.place),
+      el("span", {}, p.start.slice(0, 10) + (p.end.slice(0, 10) !== p.start.slice(0, 10) ? " to " + p.end.slice(0, 10) : "")),
+      el("span", {}, p.count + " items" + (p.videos ? ", " + p.videos + " videos" : "")),
+      el("span", {}, p.away ? "away from home" : "at home")),
+    el("div", { class: "name" }, input),
+    el("div", { class: "choices" }, choice("Rule:", p.rule_name), choice("Model idea:", p.model_name)),
+    ...warn.map((w) => el("p", { class: "warn" }, w)),
+    el("div", { class: "strip" }, ...ids.map((id) =>
+      el("img", { src: q("/thumb/" + id), loading: "lazy", alt: "", width: "96", height: "96" }))),
+    el("div", { class: "actions" },
+      p.status !== "approved" ? el("button", { type: "button", class: "approve",
+        onclick: () => update(p, { name: input.value, status: "approved" }) }, "Approve") : null,
+      p.status !== "skipped" ? el("button", { type: "button",
+        onclick: () => update(p, { status: "skipped" }) }, "Skip") : null,
+      p.status !== "pending" ? el("button", { type: "button",
+        onclick: () => update(p, { status: "pending" }) }, "Back to review") : null,
+      el("button", { type: "button", title: "Join this proposal with the next one, and any small groups between them",
+        onclick: async () => {
+          try { data = await call("/merge", { key: p.key }); render(); }
+          catch (e) { alert("Not merged: " + e.message); }
+        } }, "Merge with next"),
+      p.all.length > p.strip.length ? el("button", { type: "button", class: "more",
+        onclick: () => { expanded.has(p.key) ? expanded.delete(p.key) : expanded.add(p.key); render(); }
+      }, expanded.has(p.key) ? "Show fewer" : "Show all " + p.all.length) : null));
+}
+
+function render() {
+  const by = { pending: 0, approved: 0, skipped: 0 };
+  for (const p of data.proposals) by[p.status]++;
+  document.getElementById("counts").textContent =
+    `${by.pending} to review, ${by.approved} approved, ${by.skipped} skipped` +
+    (data.small ? ` · ${data.small} small groups stay in Timeline` : "");
+  const list = document.getElementById("list");
+  const shown = data.proposals.filter((p) => filter === "all" || p.status === filter);
+  const dup = dupes();
+  list.replaceChildren(...(shown.length ? shown.map((p) => card(p, dup)) : [el("p", { class: "empty" },
+    data.proposals.length ? "Nothing here. Pick another filter above."
+      : "No proposals. Run immich-albums propose, then reload this page.")]));
+}
+
+for (const b of document.querySelectorAll(".filters button")) {
+  b.addEventListener("click", () => {
+    filter = b.dataset.f;
+    for (const o of document.querySelectorAll(".filters button")) o.setAttribute("aria-pressed", String(o === b));
+    render();
+  });
+}
+
+call("/data").then((d) => { data = d; render(); }).catch((e) => {
+  document.getElementById("counts").textContent = "";
+  document.getElementById("list").replaceChildren(el("p", { class: "error" },
+    "Could not load proposals (" + e.message + "). Is immich-albums review still running? Use the full link it printed."));
+});
+</script>
+</body>
+</html>

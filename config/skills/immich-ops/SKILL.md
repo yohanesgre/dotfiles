@@ -183,6 +183,12 @@ Result: `/mnt/nas/immich/library/<user>/Albums/<album>/…` and
 - People, faces and smart-search results live only in the Immich database,
   not on disk.
 
+- To file assets that are in no album, use `immich-albums propose`, then
+  `immich-albums review` (the user approves on the page), then
+  `immich-albums apply` (lists and asks y/N). Do not create albums from the
+  API by hand: names become folders. The user runs `review` and answers
+  `apply`; an agent may run `propose`. Details in AGENTS.md.
+
 ## Deleting safely
 
 - Phone backup is one-way. Deleting a photo in the phone's gallery (or with
