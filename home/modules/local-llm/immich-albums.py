@@ -847,7 +847,8 @@ def cmd_apply(args):
             extra += f", {left} left out (back next review)" if left else ""
             print(f"      {p['dates']}, {p['place']}: {len(ids)}{extra}")
     print(
-        "\nAdd these items to the existing albums above? No album is created. "
+        "\nAdd these items to the albums above? They are your existing albums; "
+        "no new album is made.\n"
         "Files move to Albums/<album>/ on disk at the next storage migration (nightly 03:30)."
     )
     if input("[y/N] ").strip().lower() not in ("y", "yes"):
