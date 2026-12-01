@@ -291,12 +291,15 @@ let
       --replace-fail "@gameMode@" "${gameMode}/bin/game-mode"
   '';
 
-  # Panel popup for immich-albums: counts, Propose, Review/Stop, Apply.
+  # Panel popup for immich-albums: counts, Propose, Review/Stop, Apply. It
+  # calls the helper through the profile path, not its store path: plasmashell
+  # keeps a widget's QML in memory until restarted, so a store path would keep
+  # running the old helper (and an old review page) after every switch.
   albumsPlasmoid = pkgs.runCommand "plasmoid-immich-albums" { } ''
     cp -r ${./plasmoid-albums} $out
     chmod -R u+w $out
     substituteInPlace $out/contents/ui/main.qml \
-      --replace-fail "@panel@" "${immichAlbumsPanel}/bin/immich-albums-panel"
+      --replace-fail "@panel@" "${config.home.profileDirectory}/bin/immich-albums-panel"
   '';
 in
 {
