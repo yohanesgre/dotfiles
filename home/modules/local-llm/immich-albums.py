@@ -28,6 +28,7 @@ import json
 import os
 import re
 import secrets
+import signal
 import subprocess
 import sys
 import urllib.error
@@ -44,6 +45,10 @@ STATE = os.environ.get(
     "IMMICH_ALBUMS_STATE", os.path.expanduser("~/.local/state/immich-albums")
 )
 FILE = os.path.join(STATE, "proposals.json")
+# A running review page owns the proposals in memory and saves them on every
+# click; this file (pid and URL) lets propose/apply refuse meanwhile and the
+# panel widget find the page.
+REVIEW = os.path.join(STATE, "review.json")
 
 STRIP = 8  # thumbnails shown per card before "show all"
 NOTE_MAX = 1000
@@ -145,6 +150,25 @@ def save(state):
     with os.fdopen(fd, "w") as handle:
         json.dump(state, handle, ensure_ascii=False, indent=1)
     os.replace(tmp, FILE)
+
+
+def review_running():
+    """The live review page's {pid, url}, or None."""
+    try:
+        with open(REVIEW) as handle:
+            info = json.load(handle)
+        os.kill(int(info["pid"]), 0)
+        return info
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def refuse_while_review(what):
+    if review_running():
+        sys.exit(
+            f"immich-albums: a review page is running; stop it (Ctrl-C, or the "
+            f"panel's Stop) before {what}, or it would overwrite the result."
+        )
 
 
 def game_mode():
@@ -258,6 +282,7 @@ def visible(state):
 
 
 def cmd_propose(args):
+    refuse_while_review("propose")
     old, applied, home, prev_delete = {}, [], args.home, []
     try:
         with open(FILE) as handle:
@@ -828,6 +853,8 @@ class Review(http.server.BaseHTTPRequestHandler):
 
 
 def cmd_review(args):
+    if review_running():
+        sys.exit("immich-albums: a review page is already running: " + review_running()["url"])
     state = load()
     print("Reading your albums ...", flush=True)
     Review.known = albums()
@@ -839,6 +866,11 @@ def cmd_review(args):
     url = f"http://127.0.0.1:{server.server_address[1]}/?t={Review.token}"
     print(f"Review page (this machine only): {url}")
     print("Changes save as you go. Ctrl-C to stop, then: immich-albums apply", flush=True)
+    fd = os.open(REVIEW, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        json.dump({"pid": os.getpid(), "url": url}, handle)
+    # `systemctl --user stop` sends SIGTERM; end the same way as Ctrl-C.
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt))
     if not args.no_open:
         subprocess.Popen(
             ["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
@@ -848,13 +880,41 @@ def cmd_review(args):
     except KeyboardInterrupt:
         print()
     finally:
+        try:
+            os.remove(REVIEW)
+        except OSError:
+            pass
         unload()
+
+
+# --- status (for the panel widget) ------------------------------------------
+
+
+def cmd_status(args):
+    """Counts only, as JSON; reads local files, never Immich."""
+    out = {"proposals": 0, "pending": 0, "approved": 0, "skipped": 0,
+           "left_out": 0, "delete": 0, "created": None, "review": review_running()}
+    try:
+        with open(FILE) as handle:
+            state = json.load(handle)
+    except (OSError, ValueError):
+        state = None
+    if state and state.get("version") == 2:
+        shown = visible(state)
+        out["proposals"] = len(shown)
+        for p in shown:
+            out[p.get("status", "pending")] = out.get(p.get("status", "pending"), 0) + 1
+            out["left_out"] += len(p.get("excluded", []))
+        out["delete"] = len(state.get("delete", []))
+        out["created"] = state.get("created")
+    print(json.dumps(out))
 
 
 # --- apply ------------------------------------------------------------------
 
 
 def cmd_apply(args):
+    refuse_while_review("apply")
     state = load()
     marked = set(state.get("delete", []))
     todo = [p for p in visible(state) if p["status"] == "approved" and p.get("target")]
@@ -1005,9 +1065,13 @@ def main():
     rv.add_argument("--port", type=int, default=0, help="port (default: any free)")
     rv.add_argument("--no-open", action="store_true", help="do not open a browser")
     sub.add_parser("apply", help="add approved groups to their albums after confirmation")
+    sub.add_parser("status", help="counts and review-page state as JSON (for the panel)")
     args = parser.parse_args()
     try:
-        {"propose": cmd_propose, "review": cmd_review, "apply": cmd_apply}[args.cmd](args)
+        {
+            "propose": cmd_propose, "review": cmd_review, "apply": cmd_apply,
+            "status": cmd_status,
+        }[args.cmd](args)
     except urllib.error.URLError as err:
         sys.exit(f"immich-albums: cannot reach Immich or Ollama ({err.reason})")
 

@@ -327,6 +327,18 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   places, notes, left-out and delete-marked IDs). Re-running `propose` keeps notes and album picks for groups
   that start with the same asset, and approvals only for unchanged groups;
   merges and splits are redone from the rules.
+- Albums panel: plasmoid `com.yohanes.immichalbums`
+  (`home/modules/local-llm/plasmoid-albums`), copied into
+  `~/.local/share/plasma/plasmoids` like the game-mode one. Its popup shows
+  the counts from `immich-albums status` (JSON from the local state file,
+  no Immich call) and runs `immich-albums-panel`: Propose, Review (starts
+  the page as the transient user unit `immich-albums-review` and opens it),
+  Stop review, and Apply (opens `apply` in ghostty, else konsole, so its y/N
+  questions are answered there). The icon turns green while a review page
+  runs. A running review page writes `review.json` (pid, URL; 0600) in the
+  state dir and removes it on Ctrl-C or SIGTERM; `propose` and `apply`
+  refuse while it exists, since the page would overwrite their result with
+  its in-memory copy.
 - Gaming: `game-mode on|off|status` (from `home/modules/local-llm`) frees the
   GPU on demand. `on` unloads every Ollama model, stops
   `immich_machine_learning` (its idle CUDA context alone holds ~0.8 GB) and,

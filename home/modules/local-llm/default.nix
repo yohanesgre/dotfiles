@@ -127,6 +127,58 @@ let
     exec ${pkgs.python3}/bin/python3 -I ${./immich-albums.py} "$@"
   '';
 
+  # `immich-albums-panel`: what the panel widget runs. The review page runs as
+  # a transient user unit (immich-albums-review) so it outlives the click;
+  # apply opens in a terminal because its y/N questions are the owner's to
+  # answer. propose/apply refuse while a review page is running.
+  immichAlbumsPanel = pkgs.writeShellScriptBin "immich-albums-panel" ''
+    set -u
+    export PATH=${
+      lib.makeBinPath [
+        pkgs.coreutils
+        pkgs.jq
+      ]
+    }:/usr/bin:/bin
+    ia=${immichAlbums}/bin/immich-albums
+    unit=immich-albums-review
+    url() { "$ia" status | jq -r '.review.url // empty'; }
+    case "''${1:-status}" in
+      status) exec "$ia" status ;;
+      propose) "$ia" propose 2>&1 | tail -n 2 ;;
+      review)
+        if [ -z "$(url)" ]; then
+          systemctl --user reset-failed "$unit" 2>/dev/null
+          systemd-run --user --quiet --collect --unit="$unit" "$ia" review --no-open             || { echo "could not start the review page"; exit 1; }
+          for _ in $(seq 1 120); do [ -n "$(url)" ] && break; sleep 0.5; done
+        fi
+        u="$(url)"
+        if [ -n "$u" ]; then xdg-open "$u" >/dev/null 2>&1 & echo "review page open"
+        else echo "the review page did not start; see: journalctl --user -u $unit"; exit 1; fi
+        ;;
+      stop)
+        if systemctl --user --quiet is-active "$unit"; then
+          systemctl --user stop "$unit"
+        else
+          # Started by hand in a terminal: end it like Ctrl-C.
+          pid="$("$ia" status | jq -r '.review.pid // empty')"
+          [ -n "$pid" ] && kill -INT "$pid"
+        fi
+        for _ in $(seq 1 20); do [ -z "$(url)" ] && break; sleep 0.25; done
+        echo "review page stopped"
+        ;;
+      apply)
+        cmd="$ia apply; echo; read -r -p 'Press Enter to close. ' _"
+        if command -v ghostty >/dev/null; then
+          ghostty -e ${pkgs.bash}/bin/bash -c "$cmd" >/dev/null 2>&1 &
+        else
+          konsole -e ${pkgs.bash}/bin/bash -c "$cmd" >/dev/null 2>&1 &
+        fi
+        echo "apply opened in a terminal"
+        ;;
+      *) echo "usage: immich-albums-panel status|propose|review|stop|apply" >&2; exit 2 ;;
+    esac
+  '';
+
   # `game-mode on|off|status` frees the RTX 3050 for games: unloads every
   # Ollama model, pauses the GPU-backed Immich queues, and stops the ML
   # container (an idle CUDA context alone holds ~0.8 GB). The gallery stays
@@ -238,6 +290,14 @@ let
     substituteInPlace $out/contents/ui/main.qml \
       --replace-fail "@gameMode@" "${gameMode}/bin/game-mode"
   '';
+
+  # Panel popup for immich-albums: counts, Propose, Review/Stop, Apply.
+  albumsPlasmoid = pkgs.runCommand "plasmoid-immich-albums" { } ''
+    cp -r ${./plasmoid-albums} $out
+    chmod -R u+w $out
+    substituteInPlace $out/contents/ui/main.qml \
+      --replace-fail "@panel@" "${immichAlbumsPanel}/bin/immich-albums-panel"
+  '';
 in
 {
   # Everything systemd/compositor-launched sees the same 8k window the Ollama
@@ -249,6 +309,7 @@ in
     immichAskMcp
     immichAsk
     immichAlbums
+    immichAlbumsPanel
 
     gameMode
   ];
@@ -257,15 +318,28 @@ in
   # on-disk QML cache (keyed on path + mtime) would keep serving the first
   # build forever. A fresh copy gets a current mtime; plasmashell still needs
   # a restart to drop its in-memory copy.
-  home.activation.gamemodePlasmoid = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-    dst="${config.home.homeDirectory}/.local/share/plasma/plasmoids/com.yohanes.gamemode"
-    if [ "$(cat "$dst/.nix-source" 2>/dev/null)" != "${plasmoid}" ]; then
-      $DRY_RUN_CMD rm -rf "$dst"
-      $DRY_RUN_CMD mkdir -p "$(dirname "$dst")"
-      $DRY_RUN_CMD cp -r --no-preserve=mode,ownership,timestamps ${plasmoid} "$dst"
-      [ -n "''${DRY_RUN_CMD:-}" ] || echo "${plasmoid}" > "$dst/.nix-source"
-    fi
-  '';
+  home.activation.gamemodePlasmoid = lib.hm.dag.entryAfter [ "linkGeneration" ] (
+    lib.concatMapStrings
+      (pkg: ''
+        dst="${config.home.homeDirectory}/.local/share/plasma/plasmoids/${pkg.id}"
+        if [ "$(cat "$dst/.nix-source" 2>/dev/null)" != "${pkg.src}" ]; then
+          $DRY_RUN_CMD rm -rf "$dst"
+          $DRY_RUN_CMD mkdir -p "$(dirname "$dst")"
+          $DRY_RUN_CMD cp -r --no-preserve=mode,ownership,timestamps ${pkg.src} "$dst"
+          [ -n "''${DRY_RUN_CMD:-}" ] || echo "${pkg.src}" > "$dst/.nix-source"
+        fi
+      '')
+      [
+        {
+          id = "com.yohanes.gamemode";
+          src = plasmoid;
+        }
+        {
+          id = "com.yohanes.immichalbums";
+          src = albumsPlasmoid;
+        }
+      ]
+  );
 
   home.activation.immichProfile = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     # (Re)derive the 32k model from the base on every switch, so a Modelfile
