@@ -71,6 +71,7 @@
   .thumb[aria-pressed="true"] { border-color: var(--warn); background: none; }
   .thumb[aria-pressed="true"] img { opacity: .3; }
   .thumb.doomed { border-color: var(--danger); }
+  button.danger-text { color: var(--danger); }
   .thumb.doomed img { opacity: .3; }
   .thumb.doomed span { color: var(--danger); }
   .mode { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
@@ -336,6 +337,15 @@ function card(p) {
         onclick: () => post(p, "/split") }, `Split by day (${p.days})`) : null,
       out.size ? el("button", { type: "button", disabled: working,
         onclick: () => post(p, "/exclude", { ids: [...out], exclude: false }) }, `Put back all ${out.size}`) : null,
+      doomed.size < p.all.length ? el("button", { type: "button", class: "danger-text", disabled: working,
+        title: "Only marks them; apply asks before anything moves to the Immich trash",
+        onclick: () => {
+          const rest = p.all.filter((id) => !doomed.has(id));
+          if (confirm(`Mark all ${p.all.length} photos and videos in this group to delete?\n\n` +
+              "Nothing is deleted now: apply asks before moving them to the Immich trash.")) {
+            post(p, "/delete", { ids: rest, delete: true });
+          }
+        } }, doomed.size ? `Mark the other ${p.all.length - doomed.size} to delete` : `Mark all ${p.all.length} to delete`) : null,
       doomed.size ? el("button", { type: "button", disabled: working,
         onclick: () => post(p, "/delete", { ids: [...doomed], delete: false }) }, `Unmark all ${doomed.size} to delete`) : null,
       p.all.length > p.strip.length ? el("button", { type: "button", class: "more",

@@ -936,6 +936,9 @@ class Review(http.server.BaseHTTPRequestHandler):
             state["delete"] = sorted(marked)
             if body.get("delete", True):
                 p["excluded"] = [i for i in p.get("excluded", []) if i not in chosen]
+            gone = set(p.get("excluded", [])) | set(state["delete"])
+            if all(a["id"] in gone for a in p["assets"]) and p["status"] == "approved":
+                p["status"] = "pending"
         elif path == "/note":
             p["note"] = str(body.get("note", ""))[:NOTE_MAX].strip()
             p["plan"] = None

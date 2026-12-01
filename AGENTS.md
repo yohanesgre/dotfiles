@@ -300,7 +300,8 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   full-screen viewer on Immich's preview size, arrow keys to browse, L/D to
   leave out or mark there, F for browser full screen; videos show a still),
   leave out, or mark to delete (shift-click for a range; a corner ⤢ button
-  still opens the viewer in those modes). Left-out photos stay in no album: they stay left out across
+  still opens the viewer in those modes; "Mark all to delete" marks the whole
+  group after a confirm, and puts an approved group back to review). Left-out photos stay in no album: they stay left out across
   `propose` re-runs, and when their group is applied `apply` puts them back
   in its place as a new group to review (no re-run needed); a `propose`
   re-run shows any group holding such returned items, however small.
