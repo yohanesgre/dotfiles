@@ -274,7 +274,7 @@ function card(p) {
       el("span", {}, p.dates),
       el("span", {}, p.count + " items" + (p.videos ? ", " + p.videos + " videos" : "") +
         (out.size ? `, ${out.size} left out` : "") + (doomed.size ? `, ${doomed.size} to delete` : "")),
-      el("span", {}, p.away ? "away from home" : "at home")),
+      el("span", {}, p.batch ? "small groups from this month, batched" : p.away ? "away from home" : "at home")),
     el("div", { class: "row" }, el("label", {}, "Album"), select,
       el("button", { type: "button", disabled: working, onclick: () => newAlbum(p) }, "New album…")),
     cands.length > 1 ? el("div", { class: "cands" },

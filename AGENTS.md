@@ -284,7 +284,10 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   `propose` groups by rules, not a model: the most common city is home
   (override with `--home CITY`, remembered); at home a gap over 6 h starts a
   new event, away from home shots up to 48 h apart in one country form a
-  trip; groups under 10 items are not proposed and stay in `Timeline/`. Every
+  trip. Groups under 10 items are batched: neighbouring small groups in the
+  same calendar month become one "loose photos" proposal (groups holding
+  returned left-out photos keep their own card); `--no-batch` hides them in
+  `Timeline/` instead. Every
   album with assets from the same calendar days is a candidate (up to five,
   with counts, one click to pick); the one with the most pre-fills the pick
   but is not approved. One album per photo: a group goes to one album, and

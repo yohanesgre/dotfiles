@@ -282,7 +282,50 @@ def samples(items, n):
 
 
 def visible(state):
-    return [p for p in state["groups"] if p["count"] >= state["min"] or p.get("pinned")]
+    return [
+        p for p in state["groups"]
+        if p["count"] >= state["min"] or p.get("pinned") or p.get("batch")
+    ]
+
+
+def batch_small(groups, minimum, days, old):
+    """Join runs of neighbouring groups under `minimum` items that fall in the
+    same calendar month into one "loose photos" proposal, so leftovers reach
+    the review page without hundreds of tiny cards. Groups with returned
+    (left-out) photos keep their own card. A batch whose assets are exactly
+    the same as last time keeps its note, album and status."""
+    out, run = [], []
+
+    def flush():
+        if not run:
+            return
+        prev = old.get(run[0]["key"])
+        assets = [a for p in run for a in p["assets"]]
+        keep = {
+            "note": "\n".join(p["note"] for p in run if p.get("note")),
+            "target": next((p["target"] for p in run if p.get("target")), None),
+            "excluded": [i for p in run for i in p.get("excluded", [])],
+        }
+        if prev and [a["id"] for a in prev["assets"]] == [a["id"] for a in assets]:
+            keep |= {
+                "note": prev.get("note", ""),
+                "target": prev.get("target"),
+                "status": prev.get("status", "pending"),
+            }
+        out.append(fresh(assets, any(p["away"] for p in run), days, batch=True, **keep))
+        run.clear()
+
+    for p in groups:
+        small = p["count"] < minimum and not p.get("pinned")
+        if small and run and run[0]["start"][:7] != p["start"][:7]:
+            flush()
+        if small:
+            run.append(p)
+        else:
+            flush()
+            out.append(p)
+    flush()
+    return out
 
 
 # --- propose ----------------------------------------------------------------
@@ -335,6 +378,8 @@ def cmd_propose(args):
         if any(a["id"] in returned for a in g["items"]):
             keep["pinned"] = True
         groups.append(fresh(g["items"], g["away"], days, **keep))
+    if args.batch:
+        groups = batch_small(groups, args.min, days, old)
 
     # Delete marks live on the state, not on a group, so applying, merging,
     # splitting or regrouping never drops one; only assets still in no album
@@ -356,8 +401,9 @@ def cmd_propose(args):
     shown = visible(state)
     print(
         f"{len(shown)} proposals ({sum(p['count'] for p in shown)} of {len(assets)} items), "
-        f"{sum(1 for p in shown if p.get('suggestion'))} with a suggested album; "
-        f"{len(groups) - len(shown)} smaller groups stay in Timeline."
+        f"{sum(1 for p in shown if p.get('suggestion'))} with a suggested album, "
+        f"{sum(1 for p in shown if p.get('batch'))} of them monthly batches of small groups"
+        + (f"; {len(groups) - len(shown)} smaller groups stay in Timeline." if len(groups) > len(shown) else ".")
     )
     print("Next: immich-albums review")
 
@@ -398,6 +444,7 @@ def merge(state, key, step, days):
         target=next((p["target"] for p in parts if p.get("target")), None),
         note="\n".join(notes),
         pinned=any(p.get("pinned") for p in parts),
+        batch=any(p.get("batch") for p in parts),
         excluded=[i for p in parts for i in p.get("excluded", [])],
     )
     state["groups"][lo : hi + 1] = [merged]
@@ -713,7 +760,7 @@ def public(state, known):
                 k: p.get(k)
                 for k in (
                     "key", "away", "place", "start", "end", "dates", "count", "videos",
-                    "days", "status", "target", "suggestion", "candidates", "note", "plan",
+                    "days", "status", "target", "suggestion", "candidates", "note", "plan", "batch",
                     "pinned", "excluded", "delete",
                 )
             }
@@ -1128,6 +1175,8 @@ def main():
     pr.add_argument("--away-gap", type=float, default=48, help="hours that end a trip (48)")
     pr.add_argument("--home", action="append", metavar="CITY",
                     help="home city, repeatable (default: most common city; remembered)")
+    pr.add_argument("--no-batch", dest="batch", action="store_false",
+                    help="keep groups under --min hidden instead of batching them by month")
     rv = sub.add_parser("review", help="serve the review page on 127.0.0.1")
     rv.add_argument("--port", type=int, default=0, help="port (default: any free)")
     rv.add_argument("--no-open", action="store_true", help="do not open a browser")
