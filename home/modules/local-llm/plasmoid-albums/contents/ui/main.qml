@@ -62,35 +62,60 @@ PlasmoidItem {
     }
     onExpandedChanged: if (expanded) refresh()
 
-    compactRepresentation: Kirigami.Icon {
-        source: "folder-pictures-symbolic"
-        fallback: "folder-pictures"
-        active: mouse.containsMouse
-        // Green while a review page is running, like game mode when on.
-        color: root.reviewing ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.textColor
-        opacity: root.busy ? 0.4 : 1.0
-        MouseArea {
-            id: mouse
+    compactRepresentation: MouseArea {
+        id: compact
+        // Same footprint as the system tray icons and the game-mode toggle
+        // beside it; without these the icon stretches to the panel height.
+        Layout.minimumWidth: Kirigami.Units.iconSizes.smallMedium
+        Layout.minimumHeight: Kirigami.Units.iconSizes.smallMedium
+        Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+        Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+        Layout.maximumWidth: Kirigami.Units.iconSizes.medium
+        Layout.maximumHeight: Kirigami.Units.iconSizes.medium
+        hoverEnabled: true
+        onClicked: root.expanded = !root.expanded
+
+        Kirigami.Icon {
             anchors.fill: parent
-            hoverEnabled: true
-            onClicked: root.expanded = !root.expanded
+            source: "folder-pictures-symbolic"
+            fallback: "folder-pictures"
+            active: compact.containsMouse
+            // Green while a review page is running, like game mode when on.
+            color: root.reviewing ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.textColor
+            opacity: root.busy ? 0.4 : 1.0
+        }
+        PlasmaComponents.BusyIndicator {
+            anchors.fill: parent
+            visible: !!root.busy
+            running: !!root.busy
         }
     }
 
-    fullRepresentation: PlasmaExtras.Representation {
-        Layout.minimumWidth: Kirigami.Units.gridUnit * 18
-        Layout.minimumHeight: Kirigami.Units.gridUnit * 12
+    fullRepresentation: ColumnLayout {
+        id: popup
+        // The popup is as tall as its content: min = preferred = max, so a
+        // size Plasma remembered from an earlier version cannot pad it.
+        readonly property int popupWidth: Kirigami.Units.gridUnit * 20
+        Layout.minimumWidth: popupWidth
+        Layout.preferredWidth: popupWidth
+        Layout.maximumWidth: popupWidth
+        Layout.minimumHeight: implicitHeight
+        Layout.preferredHeight: implicitHeight
+        Layout.maximumHeight: implicitHeight
+        spacing: Kirigami.Units.largeSpacing
 
-        header: PlasmaExtras.PlasmoidHeading {
-            PlasmaExtras.Heading {
-                level: 3
-                text: "Immich Albums"
-            }
+        PlasmaExtras.Heading {
+            Layout.fillWidth: true
+            Layout.topMargin: Kirigami.Units.smallSpacing
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            level: 3
+            text: "Immich Albums"
         }
 
         ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: Kirigami.Units.smallSpacing
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
             spacing: Kirigami.Units.smallSpacing
 
             PlasmaComponents.Label {
@@ -104,69 +129,75 @@ PlasmoidItem {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 visible: !!(root.st.delete || root.st.left_out)
-                opacity: 0.8
+                opacity: 0.75
                 text: `${root.st.delete || 0} marked to delete · ${root.st.left_out || 0} left out`
             }
             PlasmaComponents.Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                opacity: 0.8
+                opacity: 0.75
                 text: (root.reviewing ? "Review page is running." : "Review page is not running.")
-                    + (root.st.created ? `\nProposals from ${root.st.created.replace("T", " ").slice(0, 16)}.` : "")
+                    + (root.st.created ? ` Proposals from ${root.st.created.replace("T", " ").slice(0, 16)}.` : "")
             }
+        }
 
-            GridLayout {
+        GridLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            Layout.bottomMargin: root.message.length ? 0 : Kirigami.Units.smallSpacing
+            columns: 2
+            uniformCellWidths: true
+            columnSpacing: Kirigami.Units.smallSpacing
+            rowSpacing: Kirigami.Units.smallSpacing
+
+            PlasmaComponents.Button {
                 Layout.fillWidth: true
-                columns: 2
-                columnSpacing: Kirigami.Units.smallSpacing
-                rowSpacing: Kirigami.Units.smallSpacing
-
-                PlasmaComponents.Button {
-                    Layout.fillWidth: true
-                    icon.name: "view-refresh"
-                    text: root.busy === "propose" ? "Proposing…" : "Propose"
-                    enabled: !root.busy && !root.reviewing
-                    onClicked: root.run("propose")
-                    PlasmaComponents.ToolTip.text: root.reviewing
-                        ? "Stop the review page first." : "Regroup photos in no album."
-                    PlasmaComponents.ToolTip.visible: hovered
-                }
-                PlasmaComponents.Button {
-                    Layout.fillWidth: true
-                    icon.name: "document-preview"
-                    text: root.busy === "review" ? "Starting…" : (root.reviewing ? "Open review" : "Review")
-                    enabled: !root.busy && !!root.st.proposals
-                    onClicked: root.run("review")
-                }
-                PlasmaComponents.Button {
-                    Layout.fillWidth: true
-                    icon.name: "process-stop"
-                    text: root.busy === "stop" ? "Stopping…" : "Stop review"
-                    enabled: !root.busy && root.reviewing
-                    onClicked: root.run("stop")
-                }
-                PlasmaComponents.Button {
-                    Layout.fillWidth: true
-                    icon.name: "dialog-ok-apply"
-                    text: "Apply…"
-                    enabled: !root.busy && !root.reviewing && !!(root.st.approved || root.st.delete)
-                    onClicked: root.run("apply")
-                    PlasmaComponents.ToolTip.text: root.reviewing
-                        ? "Stop the review page first."
-                        : "Opens a terminal; apply asks before changing anything."
-                    PlasmaComponents.ToolTip.visible: hovered
-                }
+                icon.name: "view-refresh"
+                text: root.busy === "propose" ? "Proposing…" : "Propose"
+                enabled: !root.busy && !root.reviewing
+                onClicked: root.run("propose")
+                PlasmaComponents.ToolTip.text: root.reviewing
+                    ? "Stop the review page first." : "Regroup photos in no album."
+                PlasmaComponents.ToolTip.visible: hovered
             }
-
-            PlasmaComponents.Label {
+            PlasmaComponents.Button {
                 Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                visible: root.message.length > 0
-                opacity: 0.8
-                font: Kirigami.Theme.smallFont
-                text: root.message
+                icon.name: "document-preview"
+                text: root.busy === "review" ? "Starting…" : (root.reviewing ? "Open review" : "Review")
+                enabled: !root.busy && !!root.st.proposals
+                onClicked: root.run("review")
             }
-            Item { Layout.fillHeight: true }
+            PlasmaComponents.Button {
+                Layout.fillWidth: true
+                icon.name: "process-stop"
+                text: root.busy === "stop" ? "Stopping…" : "Stop review"
+                enabled: !root.busy && root.reviewing
+                onClicked: root.run("stop")
+            }
+            PlasmaComponents.Button {
+                Layout.fillWidth: true
+                icon.name: "dialog-ok-apply"
+                text: "Apply…"
+                enabled: !root.busy && !root.reviewing && !!(root.st.approved || root.st.delete)
+                onClicked: root.run("apply")
+                PlasmaComponents.ToolTip.text: root.reviewing
+                    ? "Stop the review page first."
+                    : "Opens a terminal; apply asks before changing anything."
+                PlasmaComponents.ToolTip.visible: hovered
+            }
+        }
+
+        PlasmaComponents.Label {
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            Layout.bottomMargin: Kirigami.Units.smallSpacing
+            wrapMode: Text.Wrap
+            visible: root.message.length > 0
+            opacity: 0.75
+            font: Kirigami.Theme.smallFont
+            text: root.message
         }
     }
 }
