@@ -25,7 +25,7 @@
     def emit(k, v):
         # Gateway credentials are per-profile (.env under HERMES_HOME). Exporting them from the
         # shared .env.toml makes the "default" profile claim yohanes's bot token and collide.
-        if k.startswith(("DISCORD_BOT_TOKEN", "DISCORD_ALLOWED_USERS", "OWNER_DISCORD_USER_ID")):
+        if k.startswith(("DISCORD_BOT_TOKEN", "DISCORD_ALLOWED_USERS", "OWNER_DISCORD_USER_ID", "IMMICH_API_KEY")):
             return
         if isinstance(v, dict):
             for sk, sv in v.items():
@@ -50,7 +50,7 @@
     except Exception:
         sys.exit(1)
     def keys(k, v):
-        if k.startswith(("DISCORD_BOT_TOKEN", "DISCORD_ALLOWED_USERS", "OWNER_DISCORD_USER_ID")):
+        if k.startswith(("DISCORD_BOT_TOKEN", "DISCORD_ALLOWED_USERS", "OWNER_DISCORD_USER_ID", "IMMICH_API_KEY")):
             return
         if isinstance(v, dict):
             for sk, sv in v.items():
@@ -81,8 +81,9 @@
 
         # Heal a previously imported copy: the user-manager env is inherited by every service,
         # so a leaked DISCORD_BOT_TOKEN makes 'default' claim a profile's bot and collide.
+        # IMMICH_API_KEY is file-only (~/.config/immich/api.key, home/modules/immich).
         _leaked=$(${pkgs.systemd}/bin/systemctl --user show-environment 2>/dev/null \
-          | sed -n 's/^\(DISCORD_BOT_TOKEN[^=]*\|DISCORD_ALLOWED_USERS[^=]*\|OWNER_DISCORD_USER_ID[^=]*\)=.*/\1/p')
+          | sed -n 's/^\(DISCORD_BOT_TOKEN[^=]*\|DISCORD_ALLOWED_USERS[^=]*\|OWNER_DISCORD_USER_ID[^=]*\|IMMICH_API_KEY\)=.*/\1/p')
         if [ -n "$_leaked" ]; then
           ${pkgs.systemd}/bin/systemctl --user unset-environment $_leaked 2>/dev/null || true
         fi
@@ -167,7 +168,7 @@
     def emit(k, v):
         # Per-profile gateway credentials never belong in the shared session env
         # (same filter as loadDotEnv).
-        if k.startswith(("DISCORD_BOT_TOKEN", "DISCORD_ALLOWED_USERS", "OWNER_DISCORD_USER_ID")):
+        if k.startswith(("DISCORD_BOT_TOKEN", "DISCORD_ALLOWED_USERS", "OWNER_DISCORD_USER_ID", "IMMICH_API_KEY")):
             return
         if isinstance(v, dict):
             for sk, sv in v.items():

@@ -3,6 +3,10 @@
 # Arch's `zed` package ships the CLI as `zeditor`, not `zed`.
 command -v zeditor >/dev/null 2>&1 && alias zed='zeditor'
 
+# Keep omp's implicit Ollama provider sized to the server's runtime context
+# (host: /etc/systemd/system/ollama.service.d/context.conf).
+export OLLAMA_CONTEXT_LENGTH="${OLLAMA_CONTEXT_LENGTH:-8192}"
+
 # CachyOS config provides extra aliases but clobbers HM's oh-my-zsh — save HM vars
 local _HM_ZSH="$ZSH" _HM_ZSH_CUSTOM="$ZSH_CUSTOM"
 if [[ -f /usr/share/cachyos-zsh-config/cachyos-config.zsh ]]; then
@@ -36,7 +40,7 @@ except Exception as e:
 def emit(k, v):
     # Gateway credentials belong to each profile's own .env under HERMES_HOME. Exporting them
     # into the session makes the CLI's "default" profile claim another profile's bot token.
-    if k.startswith(("DISCORD_BOT_TOKEN", "DISCORD_ALLOWED_USERS", "OWNER_DISCORD_USER_ID")):
+    if k.startswith(("DISCORD_BOT_TOKEN", "DISCORD_ALLOWED_USERS", "OWNER_DISCORD_USER_ID", "IMMICH_API_KEY")):
         return
     if isinstance(v, dict):
         for sk, sv in v.items():

@@ -1,0 +1,271 @@
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  profile = "${config.home.homeDirectory}/.omp/profiles/immich/agent";
+  # qwen3.5:2b with a 32k window baked in (Ollama's OpenAI route ignores
+  # num_ctx, and the server default is 8k). The 22-tool schema alone is
+  # several thousand tokens and one album or search result can add thousands
+  # more: Ollama >= 0.40 rejects an over-long request with a 400 instead of
+  # truncating it as 0.23 did. Hybrid attention makes the window cheap:
+  # +2.52 GB VRAM at 16k, +2.66 GB at 32k (nvidia-smi delta, projector in).
+  baseModel = "qwen3.5:2b-q4_K_M";
+  model = "qwen3.5-immich:2b";
+  modelfile = pkgs.writeText "qwen3.5-immich.Modelfile" ''
+    FROM ${baseModel}
+    PARAMETER num_ctx 32768
+  '';
+  stateDir = "${config.home.homeDirectory}/.local/state/game-mode";
+  # pacman's /usr/bin/ollama when installed, else the old manual install.
+  ollama = ''"$(command -v /usr/bin/ollama || command -v ollama || echo /usr/local/bin/ollama)"'';
+
+  # This profile is the local Immich agent: one MCP server (photos only), the
+  # local model, and no built-in tools (`immich-chat` passes --tools=). A 3B
+  # model cannot pick the right tool out of the full default roster
+  # (~70 MCP tools); with only the 22 Immich tools it calls immich_albums etc.
+  # reliably.
+  mcp = pkgs.writeText "immich-profile-mcp.json" ''
+    {
+      "$schema": "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json",
+      "mcpServers": {
+        "immich": {
+          "type": "stdio",
+          "command": "immich-mcp-keyfile",
+          "args": ["--stdio"],
+          "timeout": 180000,
+          "enabled": true
+        }
+      }
+    }
+  '';
+
+  settings = pkgs.writeText "immich-profile-config.yml" ''
+    modelRoles:
+      default: ollama/${model}
+      smol: ollama/${model}
+      tiny: ollama/${model}
+  '';
+
+  # Ollama serves /v1/chat/completions; the Responses route 404s.
+  models = pkgs.writeText "immich-profile-models.yml" ''
+    providers:
+      ollama:
+        api: openai-completions
+        baseUrl: http://127.0.0.1:11434/v1
+        auth: none
+        models:
+          - id: ${model}
+            name: Qwen3.5 2B (local)
+            contextWindow: 32768
+            maxTokens: 2048
+            supportsTools: true
+  '';
+
+  # `immich-chat` → local model, only the photo tools, no shell/edit. The
+  # model is unloaded on exit so the VRAM is free again right away.
+  immichChat = pkgs.writeShellScriptBin "immich-chat" ''
+    if [ -e "${stateDir}/on" ]; then
+      echo "immich-chat: game mode is on; run 'game-mode off' first." >&2
+      exit 1
+    fi
+    OMP_BIN="$(command -v omp || echo /usr/local/bin/omp)"
+    # Private by construction: isolated profile (no cloud auth), no built-in
+    # tools, auxiliary services pinned to the local provider, and no rules,
+    # skills or extensions pulled in from the working directory.
+    # The photo prompt replaces omp's coding prompt (~4k tokens of rules that
+    # do not apply here). Its tool cheat sheet and call examples are what stop
+    # a 2B model from guessing: without them it fed immich_count bad args,
+    # fell back to immich_search and made numbers up (11/14 vs 14/14 on the
+    # 2026-12-01 count questions). Qwen's default sampling stays: temperature
+    # 0.6 / presence_penalty 0 scored worse (12/14) and still invented one.
+    mkdir -p "${profile}/work"
+    rc=0
+    "$OMP_BIN" --profile immich --tools= --offline --no-rules --no-skills \
+      --no-extensions --cwd "${profile}/work" \
+      --system-prompt ${./immich-system.md} "$@" || rc=$?
+    ${ollama} stop ${model} >/dev/null 2>&1 || true
+    exit "$rc"
+  '';
+
+  # `immich-ask-mcp`: the ONLY photo tool cloud agents get (omp/opencode
+  # default profiles). One tool, ask_photos, answered by immich-chat locally;
+  # the reply is redacted (names, files, links, IDs, coordinates) before it is
+  # returned. See immich-ask-mcp.py.
+  immichAskMcp = pkgs.writeShellScriptBin "immich-ask-mcp" ''
+    export IMMICH_ASK_CMD=${pkgs.writeShellScript "immich-ask" ''
+      exec ${immichChat}/bin/immich-chat -p --no-session "$@" </dev/null
+    ''}
+    export GAME_MODE_STATE="${stateDir}/on"
+    export IMMICH_KEY_FILE="${config.home.homeDirectory}/.config/immich/api.key"
+    export IMMICH_ASK_MODEL="${model}"
+    exec ${pkgs.python3}/bin/python3 -I ${./immich-ask-mcp.py} "$@"
+  '';
+
+  # `immich-ask "question"`: the same checked pipeline as ask_photos (split
+  # into parts, answer each, verify numbers and photo/video filters, retry),
+  # printed locally without the cloud policy or redaction. One-shot; use
+  # immich-chat for a conversation.
+  immichAsk = pkgs.writeShellScriptBin "immich-ask" ''
+    exec ${immichAskMcp}/bin/immich-ask-mcp --ask "$@"
+  '';
+
+  # `game-mode on|off|status` frees the RTX 3050 for games: unloads every
+  # Ollama model, pauses the GPU-backed Immich queues, and stops the ML
+  # container (an idle CUDA context alone holds ~0.8 GB). The gallery stays
+  # up; only smart search and new ML/transcode work wait until `off`.
+  gameMode = pkgs.writeShellScriptBin "game-mode" ''
+    set -uo pipefail
+    export PATH=${
+      lib.makeBinPath [
+        pkgs.coreutils
+        pkgs.curl
+        pkgs.gawk
+        pkgs.jq
+      ]
+    }:/usr/bin:/bin
+    state="${stateDir}"
+    key="${config.home.homeDirectory}/.config/immich/api.key"
+    api="http://127.0.0.1:2283/api"
+    queues="faceDetection facialRecognition smartSearch duplicateDetection ocr videoConversion"
+
+    # Uses the shared Immich key (~/.config/immich/api.key, rendered from
+    # IMMICH_API_KEY in .env.toml; needs queue.read + queue.update). Only queues
+    # that game mode itself paused are resumed, so a backlog the user paused
+    # on purpose stays paused. Without a key, ML jobs queued meanwhile fail
+    # and need a "Missing" re-run from the admin UI.
+    api_key() {
+      if [ -s "$key" ]; then tr -d '[:space:]' < "$key"; fi
+    }
+    immich() {
+      local method="$1" path="$2" body="''${3:-}"
+      curl -fsS -X "$method" "$api$path" \
+        -H @<(printf 'x-api-key: %s\n' "$(api_key)") \
+        -H 'content-type: application/json' \
+        ''${body:+-d "$body"}
+    }
+    pause_queues() {
+      if [ -z "$(api_key)" ]; then
+        echo "game-mode: no Immich key ($key; set IMMICH_API_KEY in .env.toml); queues not paused" >&2
+        return 0
+      fi
+      : > "$state/paused"
+      for q in $queues; do
+        paused=$(immich GET "/queues/$q" | jq -r .isPaused) || {
+          echo "game-mode: could not read queue $q" >&2; continue; }
+        [ "$paused" = "true" ] && continue
+        immich PUT "/queues/$q" '{"isPaused":true}' >/dev/null \
+          && echo "$q" >> "$state/paused" \
+          || echo "game-mode: could not pause queue $q" >&2
+      done
+    }
+    resume_queues() {
+      [ -s "$state/paused" ] || return 0
+      if [ -z "$(api_key)" ]; then
+        echo "game-mode: no Immich key; queues in $state/paused stay paused" >&2
+        return 0
+      fi
+      while read -r q; do
+        immich PUT "/queues/$q" '{"isPaused":false}' >/dev/null \
+          || echo "game-mode: could not resume queue $q" >&2
+      done < "$state/paused"
+      rm -f "$state/paused"
+    }
+
+    vram() {
+      nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader \
+        | awk '{print "VRAM: " $1 " / " $3 " MiB"}'
+    }
+
+    case "''${1:-status}" in
+      on)
+        if [ -e "$state/on" ]; then
+          echo "game mode is already on"; vram; exit 0
+        fi
+        mkdir -p "$state"
+        touch "$state/on"
+        pause_queues
+        ${ollama} ps 2>/dev/null | awk 'NR>1 {print $1}' | while read -r m; do
+          ${ollama} stop "$m" >/dev/null 2>&1 || true
+        done
+        docker stop immich_machine_learning >/dev/null 2>&1 || true
+        sleep 2
+        echo "game mode on"; vram
+        ;;
+      off)
+        docker start immich_machine_learning >/dev/null 2>&1 \
+          || echo "game-mode: immich_machine_learning did not start" >&2
+        resume_queues
+        rm -f "$state/on"
+        echo "game mode off"; vram
+        ;;
+      status)
+        if [ -e "$state/on" ]; then echo "game mode: on"; else echo "game mode: off"; fi
+        echo "immich ML: $(docker inspect -f '{{.State.Status}}' immich_machine_learning 2>/dev/null || echo missing)"
+        echo "ollama: $(${ollama} ps 2>/dev/null | awk 'NR>1 {printf "%s ", $1}')"
+        vram
+        ;;
+      *)
+        echo "usage: game-mode on|off|status" >&2
+        exit 2
+        ;;
+    esac
+  '';
+
+  # Panel toggle for game-mode. kpackage needs a real directory tree, and the
+  # QML gets the script's absolute path (plasmashell has no ~/.nix-profile/bin
+  # on PATH).
+  plasmoid = pkgs.runCommand "plasmoid-gamemode" { } ''
+    cp -r ${./plasmoid} $out
+    chmod -R u+w $out
+    substituteInPlace $out/contents/ui/main.qml \
+      --replace-fail "@gameMode@" "${gameMode}/bin/game-mode"
+  '';
+in
+{
+  # Everything systemd/compositor-launched sees the same 8k window the Ollama
+  # service runs (host: /etc/systemd/system/ollama.service.d/context.conf).
+  home.file.".config/environment.d/91-ollama.conf".text = "OLLAMA_CONTEXT_LENGTH=8192\n";
+
+  home.packages = [
+    immichChat
+    immichAskMcp
+    immichAsk
+
+    gameMode
+  ];
+
+  # Copied, not linked: Nix store files all have mtime 1970, so plasmashell's
+  # on-disk QML cache (keyed on path + mtime) would keep serving the first
+  # build forever. A fresh copy gets a current mtime; plasmashell still needs
+  # a restart to drop its in-memory copy.
+  home.activation.gamemodePlasmoid = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    dst="${config.home.homeDirectory}/.local/share/plasma/plasmoids/com.yohanes.gamemode"
+    if [ "$(cat "$dst/.nix-source" 2>/dev/null)" != "${plasmoid}" ]; then
+      $DRY_RUN_CMD rm -rf "$dst"
+      $DRY_RUN_CMD mkdir -p "$(dirname "$dst")"
+      $DRY_RUN_CMD cp -r --no-preserve=mode,ownership,timestamps ${plasmoid} "$dst"
+      [ -n "''${DRY_RUN_CMD:-}" ] || echo "${plasmoid}" > "$dst/.nix-source"
+    fi
+  '';
+
+  home.activation.immichProfile = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    # (Re)derive the 32k model from the base on every switch, so a Modelfile
+    # change lands; it takes ~1 s and shares the base's blobs. Never pull here
+    # (1.9 GB would block the switch), only point at the command.
+    OLLAMA_BIN=${ollama}
+    if "$OLLAMA_BIN" show ${baseModel} >/dev/null 2>&1; then
+      $DRY_RUN_CMD "$OLLAMA_BIN" create ${model} -f ${modelfile} >/dev/null 2>&1 \
+        || warn "ollama create ${model} failed (continuing)"
+    else
+      warn "Ollama has no ${baseModel}; run 'ollama pull ${baseModel}' and switch again (continuing)"
+    fi
+    P="${profile}"
+    $DRY_RUN_CMD mkdir -p "$P"
+    $DRY_RUN_CMD cp -f ${mcp} "$P/mcp.json"
+    $DRY_RUN_CMD cp -f ${settings} "$P/config.yml"
+    $DRY_RUN_CMD cp -f ${models} "$P/models.yml"
+  '';
+}

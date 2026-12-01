@@ -82,6 +82,17 @@
     "cloudflare-bindings": { "type": "remote", "url": "https://bindings.mcp.cloudflare.com/mcp", "enabled": true, "oauth": {} },
     "cloudflare-builds": { "type": "remote", "url": "https://builds.mcp.cloudflare.com/mcp", "enabled": true, "oauth": {} },
     "cloudflare-observability": { "type": "remote", "url": "https://observability.mcp.cloudflare.com/mcp", "enabled": true, "oauth": {} },
+    // immich-private (2026-11-30): cloud models never get the raw Immich
+    // tools. Their only photo tool is `ask_photos` (`immich-ask-mcp`,
+    // home/modules/local-llm, desktop only): the local agent answers and the
+    // reply is redacted before it comes back. The raw read-only server
+    // (`immich-mcp-keyfile`) is wired only into the local `immich` omp profile.
+    "immich-private": {
+      "type": "local",
+      "command": ["immich-ask-mcp"],
+      "enabled": true,
+      "timeout": 300000
+    },
     // ringle (2026-11-24) — personal memory service (~/projects/ringle), a
     // Cloudflare Worker exposing Streamable HTTP MCP at $RINGLE_URL/mcp. Static
     // bearer token, one per harness per machine (RINGLE_TOKEN_OPENCODE from

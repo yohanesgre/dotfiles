@@ -185,13 +185,154 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   reservation; the toolkit's CDI spec is regenerated on module load). The 3050
   encodes H.264/HEVC only; never select AV1. The UHD 630 is unused.
 - Migration (2026-11-30): the Nextcloud `Photos` trees were imported with
-  `immich-go` per top-level folder, one album each — yohanes 1,689 files →
-  1,686 assets in 10 albums (3 duplicate contents deduped), yola 44 files → 44
-  assets in 2 albums. The Nextcloud copy is retained for 30 days, then removed
-  by a follow-up; Nextcloud keeps documents only.
-- Accounts: admin `yohanesgre@gmail.com`; `yola@homestation.lan`. Initial
-  passwords are in `~/.config/immich/bootstrap-credentials.txt` (0600) — change
-  them in the UI and delete the file.
+  `immich-go` per top-level folder, one album each, into both accounts
+  (duplicate contents deduped). The Nextcloud copy is retained for 30 days,
+  then removed by a follow-up; Nextcloud keeps documents only.
+- Imports: `nix shell nixpkgs#immich-go -c immich-go upload from-google-photos
+  --server=http://127.0.0.1:2283 --api-key="$(cat ~/.config/immich/api.key)"
+  --include-unmatched --takeout-tag=false --pause-immich-jobs=false <folder>`
+  (`--dry-run` first; check duplicates with `POST /api/assets/bulk-upload-check`).
+  Always pass `--pause-immich-jobs=false`: by default immich-go pauses five
+  queues and then resumes them all, which undoes any deliberate pause and
+  starts ML jobs while game mode has the ML container stopped.
+- Accounts: the admin account and one second family account (see the Immich
+  admin UI for their emails; never write them into this repo, it is public).
+  Passwords were rotated after the first login and the bootstrap file removed;
+  recreate a user only through the admin UI or `PUT /api/admin/users/{id}` with
+  an admin API key. Album names, people and library contents are private too:
+  keep them out of committed docs and skills.
+- MCP: `immich-mcp-keyfile` (uvx `immich-library-mcp==0.1.0`, pinned) exposes
+  22 read-only tools — search, view images/contact sheets, albums, people,
+  places, duplicates, storage stats. It is wired ONLY into the local `immich`
+  omp profile. Key: the shared Immich key (below). Set `IMMICH_PUBLIC_URL` in the wrapper's env if the
+  browser-facing host changes.
+- One Immich API key: `IMMICH_API_KEY` (or `[immich] API_KEY`) in
+  `.env.toml`, rendered on switch to `~/.config/immich/api.key` (0600) by
+  `home/modules/immich`. Every local tool reads that file: the photo MCP
+  (`immich-mcp-keyfile`), `ask_photos`' name redaction and `game-mode`. The
+  key in use is the admin key with `all` permissions (the user's choice,
+  2026-12-01), so every one of those tools, and anything that can read the
+  file, has full access including deletes. The tools only need 20: the read
+  set (asset read/view/download/statistics, album, person, tag, timeline,
+  map, memory, server.about, user.read, duplicate, stack, folder, queue.read)
+  plus `queue.update`; `.env.toml.example` lists them for a scoped key. It is
+  excluded from the shared session env (`home/modules/env`,
+  `config/zsh/extra.zsh`), so only those tools hold it. It is the only key
+  on the instance; the bootstrap `migration` and `mcp-readonly` keys were
+  deleted on 2026-12-01.
+- Privacy boundary for cloud agents: the default omp and opencode profiles get
+  `immich-private` (`immich-ask-mcp`, `home/modules/local-llm/immich-ask-mcp.py`,
+  desktop only) instead of the raw tools. Its one tool, `ask_photos`, runs
+  `immich-chat -p` locally and redacts the reply (known people/user names,
+  file names, paths, links, UUIDs, emails, coordinates) before returning it;
+  no images cross. It refuses while game mode is on. Still exposed: whatever
+  the redacted answer says (counts, dates, albums, places), the question
+  itself (to the cloud agent, and to TypeSafe for Jev's labels — also from
+  `immich-ask`), and anything a cloud agent with a shell can read as this user
+  (`/mnt/nas/immich`, `api.key` — an all-permission key). omp -p reads piped
+  stdin, so the server runs it with stdin `/dev/null`; without that it hangs
+  on the JSON-RPC pipe.
+  Pipeline per question, all in `immich-ask-mcp.py`:
+  1. Classify. Jev (TypeSafe `jev-latest`, `TYPESAFE_API_KEY`) decides one
+     part vs several and labels each part photos / videos / items / other
+     (~0.3 s). Jev gets the question text only, never tool output or Immich
+     data. Several parts, or a Jev probability under 0.7, runs the local
+     splitter (qwen3.5 via Ollama structured output, thinking off, ~1–4 s);
+     no key, offline, an API error or `IMMICH_ASK_JEV=0` falls back to it
+     entirely.
+  2. Answer each part in its own `immich-chat -p --mode json` run, so a
+     second part cannot be dropped.
+  3. Check each answer, at most one retry with the problem named: every
+     number of two or more digits must occur in a tool result or the
+     question; a photos/videos/items part must give a number that comes from
+     a result of that kind (calls and results paired by `toolCallId`: a
+     photos part from an `immich_count` with `media_type: "image"` or the
+     overview's photo total; items from album sizes or an unfiltered count);
+     and the answer must fit 6 lines / 400 chars. Numbers still ungrounded
+     are flagged in the reply. The checks catch invented numbers and wrong
+     count sources, not a real number pinned to the wrong album.
+  The whole question shares a 280 s budget (`IMMICH_ASK_BUDGET`, each run
+  ≤ 140 s) to stay inside the clients' 300 s tool timeout. `immich-ask
+  "question"` runs the same pipeline from a terminal and prints the answer
+  without the cloud policy or redaction. Measured 2026-12-01 on nine trap
+  questions × 3 (photos vs items, two-part questions, city vs country,
+  English): 26/27, ~22 s per question; before the source check 23/27.
+- Local model: `immich-chat` runs `omp --profile immich --tools= --offline
+  --no-rules --no-skills --no-extensions` from `~/.omp/profiles/immich/agent/work`
+  — the local photo agent. The isolated profile has no cloud auth and its
+  model roles are all local. The model is `qwen3.5-immich:2b`: `qwen3.5:2b-q4_K_M`
+  (vision + tools) with `num_ctx 32768` baked in by a Modelfile, since Ollama's
+  OpenAI route ignores `num_ctx`. Every switch re-runs `ollama create` (~1 s,
+  shared blobs) when the base model is present and only warns otherwise
+  (`ollama pull qwen3.5:2b-q4_K_M`, then switch). The large window is required:
+  the 22-tool schema plus one album or search result can pass 16k tokens, and
+  Ollama ≥ 0.40 rejects an over-long request with a 400 (0.23 silently
+  truncated it, part of why the earlier `qwen3:1.7b` answers were poor).
+  Hybrid attention keeps it cheap: **~2.66 GB VRAM** loaded at 32k (2.52 GB at
+  16k; nvidia-smi delta, projector included), 100 % GPU. `immich-chat` replaces
+  omp's coding prompt with `home/modules/local-llm/immich-system.md`: a
+  numbers-only-from-tools rule, a tool cheat sheet with example calls, the
+  photos/videos/items distinction (album sizes are items; photo counts need
+  `immich_count` with `media_type`), one call and one line per question part,
+  and a one-sentence-per-part answer format. Without it the model fed
+  `immich_count` bad arguments, fell back to `immich_search` and invented
+  counts. Measured 2026-12-01: plain count questions 14/14 (~16 s each) vs
+  11/14 with omp's prompt; trap questions (photos vs items, two-part
+  questions, city vs country, list dumps) 19/21 on the prompt alone. Qwen's
+  default sampling stays (temperature 0.6 / presence_penalty 0 scored no
+  better). Its own slips (a photo question answered with the item count, a
+  dropped second part) are what the `ask_photos` pipeline above catches;
+  `immich-chat` itself has no such checks, and the `ask_photos` description
+  still tells cloud agents to ask one thing per call. Check counts that
+  matter. The profile (`~/.omp/profiles/immich/agent`, generated by
+  `home/modules/local-llm`) loads only the Immich MCP server and no built-in
+  tools; the default profile's ~70 MCP tools confuse a 2B model, hence no
+  `immich` subagent. Ollama is the CachyOS `ollama` + `ollama-cuda` packages
+  (`/usr/bin/ollama`, packaged unit); the manual 0.23 install was retired.
+  Service env is host state — `/etc/systemd/system/ollama.service.d/` (8192
+  default context, 30 m keep-alive, parallel 1, models in `/var/lib/ollama`);
+  omp sizes prompts from the model entry, not that value.
+- CPU guard: `immich_server` is capped at 4.5 cores and
+  `immich_machine_learning` at 1.5 (6-core host). Without quotas a 7.5k-asset
+  backlog pinned every core and starved other services. 2.5 for the server
+  kept the desktop smooth but thumbnails crawled (~35/min); 4.5 is the user's
+  choice for throughput (~214/min measured 2026-12-01), so a large backlog can
+  use the whole CPU (niced) until it drains; lower it if the desktop stutters. Within the quotas, job concurrency (Immich system config,
+  stored in its database, not here) is tuned to keep the GPU fed: thumbnail
+  4, faceDetection 4, smartSearch 4, OCR 3, video 2, backgroundTask 3, and
+  `ffmpeg.accel = nvenc` with hardware decode. At concurrency 1–2 with CPU
+  transcoding the GPU sat at ~1 % while the server hit its quota. Thumbnail
+  generation (libvips) and facial-recognition clustering stay CPU-bound.
+- ML on GPU: machine learning uses the `-cuda` image
+  (`v3.4.2-cuda`, which sets `DEVICE=cuda` itself) with an nvidia device
+  reservation, so face/OCR/CLIP inference runs on the RTX 3050 (6 GB) under
+  ONNX Runtime's `nv_tensorrt_rtx` provider. Measured ~2 GB VRAM for ML and
+  ~2.7 GB for `qwen3.5-immich:2b`, so with both resident the 6 GB card sits near
+  ~5.7 GB; Ollama keep-alive is 5 m so it frees up between chats. The CUDA
+  image is 7.5 GB — root SSD is tight (~14 GB free after pulling it).
+- Gaming: `game-mode on|off|status` (from `home/modules/local-llm`) frees the
+  GPU on demand. `on` unloads every Ollama model, stops
+  `immich_machine_learning` (its idle CUDA context alone holds ~0.8 GB) and,
+  with the shared Immich key (`queue.read` + `queue.update`), pauses
+  the faceDetection, facialRecognition, smartSearch, duplicateDetection, ocr
+  and videoConversion queues. It records only the queues it paused itself in
+  `~/.local/state/game-mode/paused`, and `off` resumes just those, so a
+  backlog paused on purpose stays paused. The gallery stays up, but smart
+  search fails while it is on. Without a key, ML jobs queued meanwhile fail
+  and need a "Missing" re-run. `immich-chat`
+  refuses to start in game mode and unloads its model on exit. Restarting
+  `immich.service` (e.g. a switch that changes it) brings the ML container
+  back, so re-run `game-mode on`.
+- Panel toggle: plasmoid `com.yohanes.gamemode`
+  (`home/modules/local-llm/plasmoid`), placed in the top panel left of the
+  system tray. Click toggles game mode; the gamepad turns green when it is on,
+  the tooltip shows ML/Ollama/VRAM (polled every 15 s). It is copied, not
+  linked, into `~/.local/share/plasma/plasmoids`: store files have mtime 1970,
+  so plasmashell's QML disk cache would keep the first build. After changing
+  the QML, run `rm -rf ~/.cache/plasmashell/qmlcache` and
+  `systemctl --user restart plasma-plasmashell`. It uses
+  `preferredRepresentation: fullRepresentation` on purpose: a compact-only
+  applet with no full view starts expanded and never draws.
 - Check: `systemctl --user status immich`;
   `curl -sS http://127.0.0.1:2283/api/server/ping`;
   `dig +short @192.168.0.131 photos.yohanesgre.com` (192.168.0.131);

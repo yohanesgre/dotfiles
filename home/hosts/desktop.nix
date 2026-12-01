@@ -5,6 +5,7 @@
     ../modules/hermes
     ../modules/nas
     ../modules/immich
+    ../modules/local-llm
   ];
 
   # Family NAS on the 1 TB HDD (sda1, btrfs @data at /mnt/nas): Nextcloud for

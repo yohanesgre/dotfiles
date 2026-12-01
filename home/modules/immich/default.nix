@@ -23,6 +23,12 @@ let
         container_name: immich_server
         image: ghcr.io/immich-app/immich-server:''${IMMICH_VERSION}
         restart: unless-stopped
+        # 6-core host. Without a quota, a 7.5k-asset backlog (thumbnails, face
+        # recognition, OCR, video transcode) pins every core and starves every
+        # other service. 4.5 trades desktop headroom for throughput (the
+        # user's choice): thumbnails ~214/min vs ~35/min at 2.5. Jobs run
+        # niced; lower this if the desktop stutters during a backlog.
+        cpus: "4.5"
         depends_on: [redis, database]
         env_file: [${envFile}]
         ports:
@@ -44,8 +50,18 @@ let
 
       immich-machine-learning:
         container_name: immich_machine_learning
-        image: ghcr.io/immich-app/immich-machine-learning:''${IMMICH_VERSION}
+        # The -cuda variant ships CUDA onnxruntime and sets DEVICE=cuda itself;
+        # the device reservation makes the GPU visible to the container.
+        image: ghcr.io/immich-app/immich-machine-learning:''${IMMICH_VERSION}-cuda
         restart: unless-stopped
+        cpus: "1.5"
+        deploy:
+          resources:
+            reservations:
+              devices:
+                - driver: nvidia
+                  count: 1
+                  capabilities: [gpu, compute]
         env_file: [${envFile}]
         volumes:
           - ${stateDir}/model-cache:/cache
@@ -57,6 +73,11 @@ let
         container_name: immich_redis
         image: docker.io/valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd
         restart: unless-stopped
+        # BullMQ keeps the job queue here. Without AOF a restart silently drops
+        # every queued thumbnail/metadata/ML job, leaving assets unprocessed.
+        command: ["valkey-server", "--appendonly", "yes", "--save", ""]
+        volumes:
+          - valkey-data:/data
         healthcheck:
           test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
         networks: [default]
@@ -79,6 +100,9 @@ let
       nas:
         external: true
         name: nextcloud-nas
+
+    volumes:
+      valkey-data:
   '';
 
   # Renders Immich's compose env from .env.toml. Only the database password is
@@ -255,5 +279,42 @@ in
 
       Install.WantedBy = [ "default.target" ];
     };
+
+    # The one Immich API key every local tool uses (photo MCP, ask_photos name
+    # lookup, game-mode queue pause): IMMICH_API_KEY, or `[immich] API_KEY`, in
+    # .env.toml, rendered to ~/.config/immich/api.key (0600). It is kept out
+    # of the shared session env (home/modules/env, config/zsh/extra.zsh) so
+    # only the tools that read this file hold it. Never echoed to the log.
+    home.activation.writeImmichApiKey = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      _toml=""
+      for _base in "$HOME/projects/dotfiles" "$HOME"; do
+        if [ -f "$_base/.env.toml" ]; then _toml="$_base/.env.toml"; break; fi
+      done
+      if [ -n "$_toml" ]; then
+        _key=$(${pkgs.python3}/bin/python3 - "$_toml" 2>/dev/null <<'PY'
+      import sys, tomllib
+      try:
+          data = tomllib.load(open(sys.argv[1], "rb"))
+      except Exception:
+          sys.exit(0)
+      section = data.get("immich") if isinstance(data.get("immich"), dict) else {}
+      print(str(data.get("IMMICH_API_KEY") or section.get("API_KEY") or "").strip())
+      PY
+      )
+        if [ -n "$_key" ]; then
+          _tmp=$(mktemp)
+          printf '%s\n' "$_key" > "$_tmp"
+          if ! cmp -s "$_tmp" "$HOME/.config/immich/api.key" 2>/dev/null; then
+            $DRY_RUN_CMD mkdir -p "$HOME/.config/immich"
+            $DRY_RUN_CMD install -m 600 "$_tmp" "$HOME/.config/immich/api.key"
+            echo "immich: wrote ~/.config/immich/api.key (0600)"
+          fi
+          rm -f "$_tmp"
+        else
+          warn "IMMICH_API_KEY is empty in $_toml; ~/.config/immich/api.key untouched (continuing)"
+        fi
+      fi
+      unset _toml _key _tmp _base
+    '';
   };
 }

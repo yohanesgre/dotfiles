@@ -75,6 +75,22 @@ in
       fi
       exec "$HOME/.bun/bin/jev-mcp" "$@"
     '')
+    # Immich MCP wrapper: immich-library-mcp reads its key only from the env.
+    # Exports the Immich key from ~/.config/immich/api.key (0600, rendered from
+    # .env.toml by home/modules/immich) into the child, so omp/opencode never
+    # need it in their own process env. Immich
+    # runs on the desktop only; elsewhere the wrapper still starts and the server
+    # reports the connection failure instead of the config breaking.
+    (pkgs.writeShellScriptBin "immich-mcp-keyfile" ''
+      if [ -s "$HOME/.config/immich/api.key" ]; then
+        IMMICH_API_KEY="$(tr -d '[:space:]' < "$HOME/.config/immich/api.key")"
+        export IMMICH_API_KEY
+      fi
+      export IMMICH_URL="''${IMMICH_URL:-http://127.0.0.1:2283}"
+      export IMMICH_PUBLIC_URL="''${IMMICH_PUBLIC_URL:-https://photos.yohanesgre.com}"
+      export TZ="''${TZ:-Asia/Jakarta}"
+      exec ${pkgs.uv}/bin/uvx --from immich-library-mcp==0.1.0 immich-library-mcp "$@"
+    '')
   ];
 
   home.activation.opencodeBunInstall = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
