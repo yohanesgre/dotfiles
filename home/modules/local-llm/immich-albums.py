@@ -284,6 +284,9 @@ def cmd_propose(args):
     # Left-out items stay left out across re-runs, whichever group they
     # land in; once their group is applied they come back for review.
     left_out = {i for p in old.values() for i in p.get("excluded", [])}
+    # Items left out of a group that was then applied are owed a review:
+    # any group holding one is shown, however small.
+    returned = {i for p in applied for i in p.get("excluded", [])}
     groups = []
     for g in group(assets, set(home), args.home_gap, args.away_gap):
         keep = {"excluded": [a["id"] for a in g["items"] if a["id"] in left_out]}
@@ -297,6 +300,8 @@ def cmd_propose(args):
                 keep["target"] = None
             if same:
                 keep["status"] = prev.get("status", "pending")
+        if any(a["id"] in returned for a in g["items"]):
+            keep["pinned"] = True
         groups.append(fresh(g["items"], g["away"], days, **keep))
 
     # Delete marks live on the state, not on a group, so applying, merging,
