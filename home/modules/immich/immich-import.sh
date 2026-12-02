@@ -13,7 +13,8 @@
 #           answer that dialog; without a desktop session it refuses.
 #
 # Mode: a folder with JSON sidecars is a Google Takeout (from-google-photos,
-# --include-unmatched --takeout-tag=false); anything else is from-folder.
+# --include-unmatched --takeout-tag=false, skipping the Bin/Trash folders and
+# screenshots/screen recordings); anything else is from-folder.
 # Always --pause-immich-jobs=false: immich-go would otherwise pause five
 # queues and resume them all, undoing deliberate pauses and game mode.
 # Full logs: ~/.local/state/immich-import/<time>-<mode>.log (0600); the
@@ -47,7 +48,14 @@ trap 'rm -f "$cfg"' EXIT
 printf 'upload:\n    api-key: "%s"\n' "$(tr -d '[:space:]' < "$key")" > "$cfg"
 
 if find "$dir" -type f -iname '*.json' -print -quit | grep -q .; then
-  src=(from-google-photos --include-unmatched --takeout-tag=false)
+  # Google's Bin and screenshots/screen recordings stay out: media whose
+  # sidecar is in another part has no "trashed" flag for immich-go to honour,
+  # and --include-unmatched would bring back what the owner already deleted
+  # from Immich (2026-12-02: 361 such files in one part). immich-takeout.py
+  # applies the same rules when it frees space; keep the two in step.
+  src=(from-google-photos --include-unmatched --takeout-tag=false
+    --ban-file '/Bin/' --ban-file '/Trash/'
+    --ban-file 'Screenshot*' --ban-file 'Screen Shot*' --ban-file 'Screen_Recording*')
 else
   src=(from-folder)
 fi

@@ -106,6 +106,7 @@ let
     export IMMICH_IMPORT_CMD="${config.services.immich.importCommand}"
     export IMMICH_ALBUMS_CMD="${immichAlbums}/bin/immich-albums"
     export IMMICH_GAME_CMD="${gameMode}/bin/game-mode"
+    export IMMICH_TAKEOUT_CMD="${immichTakeout}/bin/immich-takeout"
     export PATH="${lib.makeBinPath [ pkgs.systemd ]}:$PATH"
     exec ${pkgs.python3}/bin/python3 -I ${./immich-ask-mcp.py} "$@"
   '';
@@ -134,6 +135,17 @@ let
   immichScreenshots = pkgs.writeShellScriptBin "immich-screenshots" ''
     export IMMICH_KEY_FILE="${config.home.homeDirectory}/.config/immich/api.key"
     exec ${pkgs.python3}/bin/python3 -I ${./immich-screenshots.py} "$@"
+  '';
+
+  # `immich takeout check|apply DIR`: a Google Takeout extracted part by part
+  # into one folder. Sets sidecar locations immich-go skipped (it applies a
+  # sidecar only on a fresh upload, never to an asset the server already
+  # has) and deletes media the server has (same SHA-1), keeping every JSON
+  # and recording path -> asset id so a sidecar from a later part still
+  # finds its asset. Agents: check_takeout, apply_takeout (dialog-gated).
+  immichTakeout = pkgs.writeShellScriptBin "immich-takeout" ''
+    export IMMICH_KEY_FILE="${config.home.homeDirectory}/.config/immich/api.key"
+    exec ${pkgs.python3}/bin/python3 -I ${./immich-takeout.py} "$@"
   '';
 
   # `immich albums panel ACTION`: what the panel widget runs. The review page runs as
@@ -320,6 +332,7 @@ let
       albums propose|review|apply  file photos in no album into existing albums
       albums status                proposal counts as JSON
       screenshots --album NAME     stage unalbumed screenshots in an album (--apply)
+      takeout check|apply DIR      set Takeout locations, delete uploaded media, keep JSON
       game on|off|status           free the GPU for games, and back
       status                       containers, GPU, disk, queues, latest import
       queues [all]                 queues with work, or all queues
@@ -338,6 +351,7 @@ let
         if [ "''${1:-}" = panel ]; then shift; exec ${immichAlbumsPanel}/bin/immich-albums-panel "$@"; fi
         exec ${immichAlbums}/bin/immich-albums "$@" ;;
       screenshots) exec ${immichScreenshots}/bin/immich-screenshots "$@" ;;
+      takeout) exec ${immichTakeout}/bin/immich-takeout "$@" ;;
       game) exec ${gameMode}/bin/game-mode "$@" ;;
       status | queues) exec ${immichOps}/bin/immich-ops "$cmd" "$@" ;;
       "" | -h | --help | help) usage ;;

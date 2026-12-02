@@ -148,13 +148,14 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
 - Two entry points (2026-12-01, replacing seven separate scripts). The owner
   runs one command, `immich` (`home/modules/local-llm`): `ask`, `chat`,
   `import check|upload`, `albums propose|review|apply|status`,
-  `screenshots --album NAME [--apply]`, `game on|off|status`, `status`, `queues [all] | pause|resume QUEUE...`;
+  `screenshots --album NAME [--apply]`, `takeout check|apply DIR`,
+  `game on|off|status`, `status`, `queues [all] | pause|resume QUEUE...`;
   `immich` with no argument prints the list. The scripts behind it are not
   on PATH by themselves. Cloud agents (omp, opencode, Claude Code) get only
-  the `immich-private` MCP server and its six tools: `ask_photos`,
-  `immich_status`, `check_folder`, `upload_folder`, `propose_albums`,
-  `game_mode`; `immich-guard` refuses every shell route (details under
-  "Privacy boundary" below).
+  the `immich-private` MCP server and its eight tools: `ask_photos`,
+  `immich_status`, `check_folder`, `upload_folder`, `check_takeout`,
+  `apply_takeout`, `propose_albums`, `game_mode`; `immich-guard` refuses
+  every shell route (details under "Privacy boundary" below).
 - Imports and crosschecks: `immich import check <folder>` (read-only dry run:
   what would upload, what the server already has, local duplicates) and
   `immich import upload <folder>` (`home/modules/immich/immich-import.sh`;
@@ -162,7 +163,11 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   (passed through a temporary 0600 config under `~/.config/immich`, never on
   the command line), picks `from-google-photos --include-unmatched
   --takeout-tag=false` when the folder has JSON sidecars and `from-folder`
-  otherwise, and always passes `--pause-immich-jobs=false`: by default
+  otherwise. A Takeout import bans Google's `Bin`/`Trash` folders and
+  `Screenshot*`/`Screen Shot*`/`Screen_Recording*` (`--ban-file`): media
+  whose sidecar sits in another part carries no "trashed" flag, and
+  `--include-unmatched` would re-upload what the owner already deleted from
+  Immich (one part had 361 such files). It always passes `--pause-immich-jobs=false`: by default
   immich-go pauses five queues and then resumes them all, which undoes any
   deliberate pause and starts ML jobs while game mode has the ML container
   stopped. `upload` shows the dry-run summary in a KDE dialog and uploads
@@ -170,6 +175,30 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   `upload_folder` starts it as a transient user unit and returns at once.
   Logs: `~/.local/state/immich-import/` (0600); `last.txt` there holds the
   latest run's outcome and summary, which `immich status` shows.
+- Takeout in parts: Google splits a Takeout into zips and a photo's JSON
+  sidecar often lands in another part. immich-go applies a sidecar only when
+  it uploads the photo; for an asset the server already has it only fixes
+  albums, so a photo uploaded before its sidecar arrived never gets the
+  sidecar's location. With little free disk, extract each part into the
+  same folder, `immich import upload DIR`, then `immich takeout apply DIR`
+  (`home/modules/local-llm/immich-takeout.py`; agents: `check_takeout`,
+  and `apply_takeout`, which waits for Yes in a KDE dialog; `check` is the
+  read-only dry run). It pairs media with sidecars (truncated names, `(n)`
+  copies, `-edited`, live photo videos), sets the sidecar location on server
+  assets that have no GPS (never overrides GPS) and deletes media files the
+  server has (same SHA-1, not trashed), plus files the import bans (Bin,
+  screenshots; same rules, kept in step by hand). JSON is never deleted. Before
+  deleting it records folder/name → asset id in
+  `~/.local/state/immich-takeout/deleted.json` (0600), so a sidecar from a
+  later part still finds its asset. A sidecar with no media here and none
+  recorded is matched by JSON title against server file names, only when
+  exactly one asset of that name was taken within 14 h. `apply` refuses
+  unless the latest `immich import` (its `last.txt`) was a finished upload
+  of this folder with nothing pending (errors: `--force`): immich-go adds
+  server duplicates to their Takeout albums, and deleting first loses that
+  (2026-12-02, an upload that stopped after 117 of 2,789). Location only:
+  dates and descriptions from late sidecars are not applied. Offline checks:
+  `python3 home/modules/local-llm/immich-takeout.test.py`.
 - Accounts: the admin account and one second family account (see the Immich
   admin UI for their emails; never write them into this repo, it is public).
   Passwords were rotated after the first login and the bootstrap file removed;
@@ -205,7 +234,8 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   other way into Immich. Its tools: `ask_photos` (below); `immich_status`
   (`immich status`); `check_folder` and `upload_folder` (`immich import`,
   absolute folder paths only, never the library, `~/.config` or
-  `~/.local/state`); `propose_albums` (`immich albums propose`, returns
+  `~/.local/state`); `check_takeout` and `apply_takeout` (`immich takeout`,
+  same path rules, apply only through its dialog); `propose_albums` (`immich albums propose`, returns
   counts); `game_mode` (`status`, or `on`/`off` when the user asks). They
   return summaries: counts, states, the folder path the agent gave, no
   asset names. If none fits, the agent says what it needs and stops.

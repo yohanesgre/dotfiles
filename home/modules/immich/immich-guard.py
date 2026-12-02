@@ -31,7 +31,8 @@ import sys
 USE_MCP = (
     "Agents reach Immich only through the immich-private MCP tools: ask_photos "
     "(questions about the library), immich_status, check_folder, upload_folder, "
-    "propose_albums, game_mode. If none fits, tell the user what you need."
+    "check_takeout, apply_takeout, propose_albums, game_mode. If none fits, tell "
+    "the user what you need."
 )
 
 # Protected locations, matched in any path or command argument.
@@ -39,13 +40,13 @@ PATHS = [
     (r"\.config/immich\b|immich/api\.key|immich\.env\b", "the Immich key and env files"),
     (r"\.env\.toml(?!\.example)", ".env.toml, which holds every real secret"),
     (r"/mnt/nas/immich|\.local/share/immich", "the Immich library, thumbnails and database"),
-    (r"\.local/state/(immich-import|immich-albums|game-mode)\b", "the Immich tools' state"),
+    (r"\.local/state/(immich-import|immich-albums|immich-takeout|game-mode)\b", "the Immich tools' state"),
 ]
 
 # Programs an agent may not run at all.
 PROGRAMS = {
     "immich", "immich-ask", "immich-chat", "immich-import", "immich-albums",
-    "immich-albums-panel", "game-mode", "queues.sh", "immich-ops", "immich-go",
+    "immich-albums-panel", "immich-takeout", "game-mode", "queues.sh", "immich-ops", "immich-go",
     "immich-mcp-keyfile", "immich-ask-mcp", "immich-library-mcp",
     "psql", "pg_dump", "pg_dumpall", "redis-cli",
 }

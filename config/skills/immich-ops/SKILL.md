@@ -25,6 +25,8 @@ write a script, or look for another path; tell the user what you needed.
 | `immich_status` | Containers, GPU and game mode, free disk, queues with work, the latest import, album proposal counts | No |
 | `check_folder` | "Is this folder already in Immich?": dry run over a local folder or Takeout | No |
 | `upload_folder` | Upload a folder the user asked to upload | Only after the user clicks Yes in a desktop dialog |
+| `check_takeout` | A Takeout extracted part by part: locations to set, media that can be deleted | No |
+| `apply_takeout` | Set those locations and delete uploaded media (JSON kept), when the user asks | Only after the user clicks Yes in a desktop dialog |
 | `propose_albums` | Group photos that are in no album into proposals for existing albums | No; the user reviews and applies |
 | `game_mode` | `status`, or `on`/`off` when the user asks | Yes: frees or restores the GPU |
 
@@ -63,6 +65,22 @@ Explain what to do and give them the command; see "Owner commands" below.
    shows waiting, cancelled, uploading, done or failed, with the counts).
 4. Files immich-go skips stay skipped. Report them; do not upload them
    another way.
+
+### Takeout in parts
+
+Google splits a Takeout into zips, and a photo's JSON often lands in a
+different part. immich-go applies a sidecar only on a fresh upload, never
+to a photo the server already has. When the user extracts parts one at a
+time into the same folder (little free disk), per part:
+
+1. `upload_folder` on the Takeout folder (user clicks Yes).
+2. `check_takeout`: how many server assets get a location, how many media
+   files can go, how many are kept (not on the server yet, or trashed).
+3. When the user asks: `apply_takeout` (user clicks Yes). It sets missing
+   locations, deletes media the server has, keeps every JSON, and records
+   what it deleted so a later part's sidecar still finds its asset.
+
+Always the same folder for every part; never delete the JSON by hand.
 
 The importer always passes `--pause-immich-jobs=false`, picks
 `from-google-photos` for Takeout folders, and never creates albums for
@@ -129,6 +147,7 @@ immich queues pause|resume QUEUE   pause or resume queues
 immich ask "QUESTION"              checked local answer, not redacted
 immich chat                        talk to the local photo agent
 immich import check|upload DIR     crosscheck or upload a folder
+immich takeout check|apply DIR     Takeout parts: set locations, free space, keep JSON
 immich albums propose|review|apply file photos into existing albums
 immich game on|off|status          free the GPU for games
 ```

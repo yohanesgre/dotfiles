@@ -28,6 +28,7 @@ STATUS_CMD = os.environ.get("IMMICH_STATUS_CMD", "")
 IMPORT_CMD = os.environ.get("IMMICH_IMPORT_CMD", "")
 ALBUMS_CMD = os.environ.get("IMMICH_ALBUMS_CMD", "")
 GAME_CMD = os.environ.get("IMMICH_GAME_CMD", "")
+TAKEOUT_CMD = os.environ.get("IMMICH_TAKEOUT_CMD", "")
 GAME_STATE = os.environ["GAME_MODE_STATE"]
 KEY_FILE = os.environ["IMMICH_KEY_FILE"]
 API = os.environ.get("IMMICH_URL", "http://127.0.0.1:2283") + "/api"
@@ -516,6 +517,37 @@ TOOLS = [
         },
     },
     {
+        "name": "check_takeout",
+        "description": (
+            "Read-only check of a Google Takeout folder that is extracted one zip "
+            "part at a time: pairs photos with their JSON sidecars, asks Immich "
+            "which photos it already has, and reports how many server assets would "
+            "get the sidecar's location and how many local media files could be "
+            "deleted to free space (JSON is never deleted). Run it after each "
+            "upload_folder of a Takeout part."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string", "description": "Absolute path of the Takeout folder."}},
+            "required": ["path"],
+        },
+    },
+    {
+        "name": "apply_takeout",
+        "description": (
+            "Only when the user asked: sets Takeout sidecar locations on Immich "
+            "assets that have no GPS and deletes local media files the server "
+            "already has, keeping every JSON. It returns at once: a dialog on the "
+            "user's desktop shows the plan and nothing changes until the user "
+            "clicks Yes. Run check_takeout afterwards to see what is left."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string", "description": "Absolute path of the Takeout folder."}},
+            "required": ["path"],
+        },
+    },
+    {
         "name": "propose_albums",
         "description": (
             "Group the user's photos that are in no album into proposals for "
@@ -578,6 +610,13 @@ def folder(path):
     return real, None
 
 
+def desktop_env():
+    """systemd-run --setenv flags so a transient unit can show a dialog."""
+    return ["--setenv=" + k + "=" + os.environ[k] for k in
+            ("WAYLAND_DISPLAY", "DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
+            if os.environ.get(k)]
+
+
 def report_only(text):
     """Keep immich-go's summary tables; drop log paths and progress lines."""
     keep = [line for line in text.splitlines() if not line.startswith("immich import: full log")]
@@ -604,16 +643,30 @@ def call_tool(name, args):
             return ("No desktop session here, so the confirmation dialog cannot show. "
                     "Ask the user to run `immich import upload` in a terminal.", True)
         unit = "immich-import-%d" % int(time.time())
-        env = ["--setenv=" + k + "=" + os.environ[k] for k in
-               ("WAYLAND_DISPLAY", "DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")
-               if os.environ.get(k)]
         text, is_error = run_cmd(["systemd-run", "--user", "--quiet", "--collect", "--unit=" + unit]
-                                 + env + [IMPORT_CMD, "upload", real], 30)
+                                 + desktop_env() + [IMPORT_CMD, "upload", real], 30)
         if is_error:
             return ("Could not start the upload: " + text, True)
         return ("Started. A dry run is running; then a dialog on the user's desktop asks "
                 "to upload. Nothing uploads until the user clicks Yes. Check "
                 "immich_status (latest import) for the outcome.", False)
+    if name in ("check_takeout", "apply_takeout"):
+        real, err = folder(args.get("path"))
+        if err:
+            return (err, True)
+        if name == "check_takeout":
+            return run_cmd([TAKEOUT_CMD, "check", real], 270)
+        if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+            return ("No desktop session here, so the confirmation dialog cannot show. "
+                    "Ask the user to run `immich takeout apply` in a terminal.", True)
+        text, is_error = run_cmd(["systemd-run", "--user", "--quiet", "--collect",
+                                  "--unit=immich-takeout-%d" % int(time.time())]
+                                 + desktop_env() + [TAKEOUT_CMD, "apply", "--dialog", real], 30)
+        if is_error:
+            return ("Could not start: " + text, True)
+        return ("Started. It hashes the media, then a dialog on the user's desktop shows "
+                "the plan; nothing changes until the user clicks Yes. Run check_takeout "
+                "afterwards to see what is left.", False)
     if name == "propose_albums":
         text, is_error = run_cmd([ALBUMS_CMD, "propose"], 270)
         if is_error:
