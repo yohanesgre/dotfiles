@@ -360,7 +360,11 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   refused if it already exists in any case) and picked for that group, and
   its photos go in at `apply`. A note asking for a new album is not acted
   on; the page offers New album with the note's name filled in. Reload
-  albums re-reads the album list and day overlaps after changes in Immich. The only destructive action is moving photos the user
+  albums re-reads the album list and day overlaps after changes in Immich.
+  Opening the page and Reload albums both drop items that left "no album"
+  since `propose` (filed by hand, added by an import, trashed); groups left
+  empty disappear, and one shrunk under the minimum hides until the next
+  `propose`. The only destructive action is moving photos the user
   marked to the Immich trash (below). Only that account is covered (the key is the admin's).
   `propose` groups by rules, not a model: the most common city is home
   (override with `--home CITY`, remembered); at home a gap over 6 h starts a

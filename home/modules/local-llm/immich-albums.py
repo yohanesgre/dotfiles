@@ -281,6 +281,27 @@ def samples(items, n):
     return [pool[round(i * step)]["id"] for i in range(n)]
 
 
+def prune(state, days):
+    """Drop items that left "no album" since `propose` (filed by hand, an
+    import that added them to an album, trashed): the page shows only what
+    `apply` would still add. Empty groups go; the rest are re-described.
+    Returns how many items were dropped."""
+    free = {a["id"] for a in unalbumed()}
+    dropped, groups = 0, []
+    for p in state["groups"]:
+        keep = [a for a in p["assets"] if a["id"] in free]
+        if len(keep) != len(p["assets"]):
+            dropped += len(p["assets"]) - len(keep)
+            p["excluded"] = [i for i in p.get("excluded", []) if i in free]
+            if not keep:
+                continue
+            p["assets"] = keep
+            describe(p, days)
+        groups.append(p)
+    state["groups"] = groups
+    return dropped
+
+
 def visible(state):
     return [
         p for p in state["groups"]
@@ -838,10 +859,11 @@ class Review(http.server.BaseHTTPRequestHandler):
 
     def reload(self):
         """Re-read the album list and day overlaps, e.g. after albums were made
-        or removed in Immich."""
+        or removed in Immich, and drop items that are in an album now."""
         try:
             Review.known = albums()
             Review.days = day_index(Review.known)
+            prune(self.state, Review.days)
         except urllib.error.URLError as e:
             return self.json({"error": f"Immich did not answer ({e.reason})"}, 502)
         for p in self.state["groups"]:
@@ -976,6 +998,11 @@ def cmd_review(args):
     print("Reading your albums ...", flush=True)
     Review.known = albums()
     Review.days = day_index(Review.known)
+    print("Dropping items that are in an album now ...", flush=True)
+    dropped = prune(state, Review.days)
+    if dropped:
+        save(state)
+        print(f"  {dropped} items left 'no album' since propose; not shown")
     Review.state = state
     Review.token = secrets.token_urlsafe(18)
     Review.assets = {a["id"] for p in state["groups"] for a in p["assets"]}
