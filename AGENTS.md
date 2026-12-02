@@ -148,7 +148,7 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
 - Two entry points (2026-12-01, replacing seven separate scripts). The owner
   runs one command, `immich` (`home/modules/local-llm`): `ask`, `chat`,
   `import check|upload`, `albums propose|review|apply|status`,
-  `game on|off|status`, `status`, `queues [all] | pause|resume QUEUE...`;
+  `screenshots --album NAME [--apply]`, `game on|off|status`, `status`, `queues [all] | pause|resume QUEUE...`;
   `immich` with no argument prints the list. The scripts behind it are not
   on PATH by themselves. Cloud agents (omp, opencode, Claude Code) get only
   the `immich-private` MCP server and its six tools: `ask_photos`,
@@ -388,6 +388,23 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   places, notes, left-out and delete-marked IDs). Re-running `propose` keeps notes and album picks for groups
   that start with the same asset, and approvals only for unchanged groups;
   merges and splits are redone from the rules.
+- Screenshot cleanup: `immich screenshots --album NAME [--names-only]
+  [--apply]` (`home/modules/local-llm/immich-screenshots.py`, owner only;
+  no MCP tool, so `immich-guard` refuses it for agents) stages the key
+  owner's screenshots that are in no album in an album the owner already
+  made, to clear junk by hand. Without `--album` it does nothing; the album
+  name is never written into this repo, and it is never created. Detection
+  is metadata, not a model: a filename starting with Screenshot / Screen
+  Shot, or a PNG image with no camera EXIF (also catches PNG memes and
+  downloads; `--names-only` keeps the filename rule only). A renamed or
+  HEIC screenshot is missed. Trashed, archived and hidden assets and videos
+  are skipped. Dry run by default (counts by rule, first ten files);
+  `--apply` adds in batches of 250 and prints added / already there /
+  failed (a refused batch counts as failed, the rest still run; exit 1 on
+  any failure). Sharing is not checked: a shared album shows the items to
+  its members. Files move to `Albums/<album>/` at the 03:30 storage
+  migration and back to `Timeline/` once removed from the album. Offline
+  checks: `python3 home/modules/local-llm/immich-screenshots.test.py`.
 - Albums panel: plasmoid `com.yohanes.immichalbums`
   (`home/modules/local-llm/plasmoid-albums`), copied into
   `~/.local/share/plasma/plasmoids` like the game mode one. Its popup shows

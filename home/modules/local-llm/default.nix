@@ -125,6 +125,17 @@ let
     exec ${pkgs.python3}/bin/python3 -I ${./immich-albums.py} "$@"
   '';
 
+  # `immich screenshots --album NAME`: the owner's one-shot staging of
+  # unalbumed screenshots in an album that already exists, for cleanup by
+  # hand. Metadata only (filename / PNG without camera EXIF), dry run unless
+  # --apply, nothing without --album. It is
+  # not exposed to cloud agents: immich-guard refuses it with the other
+  # immich-* commands.
+  immichScreenshots = pkgs.writeShellScriptBin "immich-screenshots" ''
+    export IMMICH_KEY_FILE="${config.home.homeDirectory}/.config/immich/api.key"
+    exec ${pkgs.python3}/bin/python3 -I ${./immich-screenshots.py} "$@"
+  '';
+
   # `immich albums panel ACTION`: what the panel widget runs. The review page runs as
   # a transient user unit (immich-albums-review) so it outlives the click;
   # apply opens in a terminal because its y/N questions are the owner's to
@@ -308,6 +319,7 @@ let
       import check|upload DIR      crosscheck a folder, or upload it (asks in a dialog)
       albums propose|review|apply  file photos in no album into existing albums
       albums status                proposal counts as JSON
+      screenshots --album NAME     stage unalbumed screenshots in an album (--apply)
       game on|off|status           free the GPU for games, and back
       status                       containers, GPU, disk, queues, latest import
       queues [all]                 queues with work, or all queues
@@ -325,6 +337,7 @@ let
       albums)
         if [ "''${1:-}" = panel ]; then shift; exec ${immichAlbumsPanel}/bin/immich-albums-panel "$@"; fi
         exec ${immichAlbums}/bin/immich-albums "$@" ;;
+      screenshots) exec ${immichScreenshots}/bin/immich-screenshots "$@" ;;
       game) exec ${gameMode}/bin/game-mode "$@" ;;
       status | queues) exec ${immichOps}/bin/immich-ops "$cmd" "$@" ;;
       "" | -h | --help | help) usage ;;
