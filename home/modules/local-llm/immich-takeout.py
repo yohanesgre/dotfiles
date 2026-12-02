@@ -14,10 +14,14 @@ sidecar's location. This command closes that gap and frees the space:
           would do.
   apply   1. sets the sidecar's location on server assets that have none
              (never overrides GPS the server already has);
-          2. deletes media files the server already has (same SHA-1, not in
-             the trash), after recording path -> asset id in
+          2. deletes media files the server already has (same SHA-1), after
+             recording path -> asset id in
              ~/.local/state/immich-takeout/deleted.json, so a sidecar that
-             arrives in a later part still finds its asset.
+             arrives in a later part still finds its asset. Files whose
+             asset is in the Immich trash are deleted too: their SHA-1,
+             name and folder go to trashed.json there instead, a lasting
+             list of what the owner threw away (the trash empties after
+             30 days).
           JSON files are never deleted. Asks y/N on a terminal, or in a
           desktop dialog with --dialog.
 
@@ -266,28 +270,28 @@ def by_name(title, when):
 # ---------------------------------------------------------------- record
 
 
-def record_path():
-    return os.path.join(STATE, "deleted.json")
+def record_path(name="deleted.json"):
+    return os.path.join(STATE, name)
 
 
-def load_record():
+def load_record(name="deleted.json"):
     try:
-        with open(record_path()) as fh:
+        with open(record_path(name)) as fh:
             return json.load(fh)
     except FileNotFoundError:
         return {}
     except (OSError, ValueError) as err:
-        die(f"cannot read {record_path()}: {err}")
+        die(f"cannot read {record_path(name)}: {err}")
 
 
-def save_record(rec):
+def save_record(rec, name="deleted.json"):
     os.makedirs(STATE, mode=0o700, exist_ok=True)
     os.chmod(STATE, 0o700)
-    tmp = record_path() + ".tmp"
+    tmp = record_path(name) + ".tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as fh:
         json.dump(rec, fh)
-    os.replace(tmp, record_path())
+    os.replace(tmp, record_path(name))
 
 
 # ---------------------------------------------------------------- plan
@@ -368,21 +372,24 @@ def plan(root, rec):
                 fix[asset] = loc
                 p["  location: will be set"] += 1
 
-    # 2. deletions
+    # 2. deletions: (path, folder, name, asset to record, SHA-1 if trashed)
     for path, (rel_dir, name) in media.items():
         hit = on_server.get(sums[path])
-        if (not hit or hit[1]) and EXCLUDED.search(os.path.relpath(path, root)):
+        trashed = sums[path] if hit and hit[1] else None
+        if (not hit or trashed) and EXCLUDED.search(os.path.relpath(path, root)):
             # Never uploaded by the import, or already thrown away in Immich.
-            delete.append((path, rel_dir, name, None))
+            delete.append((path, rel_dir, name, None, trashed))
             p["media skipped by the import (Bin, screenshots), will be deleted"] += 1
             continue
         if not hit:
             holds["not on the server"] += 1
             continue
-        if hit[1]:
-            holds["in the Immich trash"] += 1
+        if trashed:
+            # Thrown away in Immich: keep only the checksum, not the file.
+            delete.append((path, rel_dir, name, None, trashed))
+            p["media in the Immich trash, will be deleted (checksum kept)"] += 1
             continue
-        delete.append((path, rel_dir, name, hit[0]))
+        delete.append((path, rel_dir, name, hit[0], None))
     p["media files"] = len(media)
     p["media without a sidecar here"] = len(media) - paired
     return p, fix, delete, holds
@@ -394,7 +401,7 @@ def report(p, fix, delete, holds):
     size = sum(os.path.getsize(d[0]) for d in delete)
     print(f"{len(fix):6}  server assets that get a location")
     print(f"{len(delete):6}  media files to delete ({size / 1e9:.1f} GB): "
-          "on the server already, or skipped by the import")
+          "on the server already (trashed ones by checksum), or skipped by the import")
     for k, v in holds.items():
         print(f"{v:6}  media files kept: {k}")
     print("JSON sidecars are never deleted.")
@@ -429,12 +436,18 @@ def apply(root, rec, fix, delete, dialog, summary):
     print(f"locations set: {ok}, failed: {len(failed)}")
     # Keep the file when its location failed: the next run retries it.
     delete = [d for d in delete if d[3] not in failed]
-    for _, folder, name, asset in delete:
+    trash = load_record("trashed.json")
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    for _, folder, name, asset, trashed in delete:
         if asset:  # files the import skips have no asset to record
             rec.setdefault(folder, {})[name] = asset
-    save_record(rec)  # before any file goes, so no deleted file is unrecorded
+        if trashed:
+            trash.setdefault(trashed, {"folder": folder, "name": name, "recorded": now})
+    # Both before any file goes, so no deleted file is unrecorded.
+    save_record(rec)
+    save_record(trash, "trashed.json")
     gone = freed = 0
-    for path, _, _, _ in delete:
+    for path, *_ in delete:
         try:
             size = os.path.getsize(path)
             os.remove(path)

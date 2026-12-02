@@ -75,7 +75,8 @@ time into the same folder (little free disk), per part:
 
 1. `upload_folder` on the Takeout folder (user clicks Yes).
 2. `check_takeout`: how many server assets get a location, how many media
-   files can go, how many are kept (not on the server yet, or trashed).
+   files can go (trashed ones too, their checksum kept), how many are kept
+   (not on the server yet).
 3. When the user asks: `apply_takeout` (user clicks Yes). It sets missing
    locations, deletes media the server has, keeps every JSON, and records
    what it deleted so a later part's sidecar still finds its asset.

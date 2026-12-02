@@ -186,11 +186,15 @@ internet-facing; keep the instance patched and enable 2FA for family accounts.
   read-only dry run). It pairs media with sidecars (truncated names, `(n)`
   copies, `-edited`, live photo videos), sets the sidecar location on server
   assets that have no GPS (never overrides GPS) and deletes media files the
-  server has (same SHA-1, not trashed), plus files the import bans (Bin,
+  server has (same SHA-1), plus files the import bans (Bin,
   screenshots; same rules, kept in step by hand). JSON is never deleted. Before
   deleting it records folder/name → asset id in
   `~/.local/state/immich-takeout/deleted.json` (0600), so a sidecar from a
-  later part still finds its asset. A sidecar with no media here and none
+  later part still finds its asset. Media whose asset is in the Immich trash
+  is deleted too, its SHA-1, folder and name kept in `trashed.json` (0600,
+  same folder) as a lasting list of what the owner threw away; nothing reads
+  it yet (the phone and Google Photos are wiped after the move, so the
+  files are not expected back). A sidecar with no media here and none
   recorded is matched by JSON title against server file names, only when
   exactly one asset of that name was taken within 14 h. `apply` refuses
   unless the latest `immich import` (its `last.txt`) was a finished upload
