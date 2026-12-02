@@ -371,12 +371,13 @@ def plan(root, rec):
     # 2. deletions
     for path, (rel_dir, name) in media.items():
         hit = on_server.get(sums[path])
+        if (not hit or hit[1]) and EXCLUDED.search(os.path.relpath(path, root)):
+            # Never uploaded by the import, or already thrown away in Immich.
+            delete.append((path, rel_dir, name, None))
+            p["media skipped by the import (Bin, screenshots), will be deleted"] += 1
+            continue
         if not hit:
-            if EXCLUDED.search(os.path.relpath(path, root)):
-                delete.append((path, rel_dir, name, None))
-                p["media skipped by the import (Bin, screenshots), will be deleted"] += 1
-            else:
-                holds["not on the server"] += 1
+            holds["not on the server"] += 1
             continue
         if hit[1]:
             holds["in the Immich trash"] += 1
