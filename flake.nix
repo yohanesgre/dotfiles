@@ -39,6 +39,27 @@
       # Omarchy (Arch + Hyprland): shared base without the CachyOS profile
       homeConfigurations."yohanes@omarchy" = mkHome ./home/hosts/omarchy.nix;
 
+      # Modules another flake can import. common.nix is the platform-neutral
+      # base; cachyos.nix is the CachyOS layer a host adds on top of it.
+      homeManagerModules = {
+        common = ./home/common.nix;
+        cachyos = ./home/profiles/cachyos.nix;
+      };
+
+      # Build a home configuration from another flake with its own pkgs (so
+      # nixpkgs and home-manager follow that flake's inputs):
+      #   dotfiles.lib.mkHome { inherit pkgs; modules = [ ./hosts/homeserver.nix ]; }
+      # common.nix is always the first module; host modules come after it.
+      lib.mkHome =
+        {
+          pkgs,
+          modules ? [ ],
+        }:
+        home-manager.lib.homeManagerConfiguration {
+          inherit pkgs;
+          modules = [ ./home/common.nix ] ++ modules;
+        };
+
       devShells.${system} = {
         default = pkgs.mkShell {
           packages = [

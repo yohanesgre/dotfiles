@@ -21,6 +21,45 @@ let
   # the repo's Packages index.
   desktopBin = "${config.home.homeDirectory}/.local/bin/claude-desktop";
   packagesBase = "https://downloads.claude.ai/claude-desktop/apt/stable";
+
+  # `dotfiles.mcp.extraServers` for Claude Code. User-scope servers live in
+  # ~/.claude.json (app state, never templated), so they go in through
+  # `claude mcp add-json --scope user`, guarded by `mcp get` so a switch never
+  # re-adds one or overwrites an edited entry. A bare command resolves to the
+  # home profile, where home.packages land: Claude Code spawns MCP servers from
+  # a shell whose PATH is not guaranteed to hold ~/.nix-profile/bin.
+  extraServers = lib.filterAttrs (_: s: s.enabled) config.dotfiles.mcp.extraServers;
+
+  claudeServerJson =
+    s:
+    if s.type == "stdio" then
+      {
+        type = "stdio";
+        command =
+          if builtins.match ".*/.*" s.command != null then
+            s.command
+          else
+            "${config.home.profileDirectory}/bin/${s.command}";
+      }
+      // lib.optionalAttrs (s.args != [ ]) { inherit (s) args; }
+      // lib.optionalAttrs (s.env != { }) { inherit (s) env; }
+    else
+      {
+        type = "http";
+        inherit (s) url;
+      }
+      // lib.optionalAttrs (s.headers != { }) { inherit (s) headers; };
+
+  claudeExtraRegistrations = lib.concatStringsSep "\n" (
+    lib.mapAttrsToList (name: s: ''
+      if ! "$CLAUDE_BIN" mcp get ${lib.escapeShellArg name} >/dev/null 2>&1; then
+        $DRY_RUN_CMD "$CLAUDE_BIN" mcp add-json --scope user ${lib.escapeShellArg name} \
+          ${lib.escapeShellArg (builtins.toJSON (claudeServerJson s))} >/dev/null 2>&1 \
+          && echo "claude: registered ${name} MCP (user scope)" \
+          || echo "claude: could not register ${name} MCP (continuing)" >&2
+      fi
+    '') extraServers
+  );
 in
 {
   home.activation.claudeInstall = lib.hm.dag.entryAfter [ "installPackages" ] ''
@@ -303,4 +342,22 @@ in
     # never block switch
     true
   '';
+
+  # User-scope MCP servers a host adds through `dotfiles.mcp.extraServers`
+  # (the private homeserver repo sets its server this way, instead of keeping
+  # it in the public configs). The JSON above matches what
+  # `claude mcp add-json` stores: a bare command is the profile bin path.
+  home.activation.claudeExtraMcpServers = lib.mkIf (extraServers != { }) (
+    lib.hm.dag.entryAfter [ "writeBoundary" "claudeInstall" ] ''
+      CLAUDE_BIN="$HOME/.local/bin/claude"
+      if [ ! -x "$CLAUDE_BIN" ]; then
+        echo "claude: binary missing; extra MCP servers not registered (continuing)" >&2
+      else
+        ${claudeExtraRegistrations}
+      fi
+
+      # never block switch
+      true
+    ''
+  );
 }

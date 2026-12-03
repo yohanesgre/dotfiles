@@ -14,6 +14,7 @@
     ./modules/upstream
     ./modules/manual
     ./modules/env
+    ./modules/mcp
     ./modules/opencode
     ./modules/codex
     ./modules/omp

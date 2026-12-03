@@ -16,6 +16,14 @@
   services.nas.enable = true;
   services.immich.enable = true;
 
+  # Server-only extensions that leave with the homeserver split: the Immich
+  # MCP server for the three agent harnesses, and the skill that routes to it.
+  dotfiles.mcp.extraServers.immich-private = {
+    command = "immich-ask-mcp";
+    timeout = 300000;
+  };
+  dotfiles.skills.extra = [ ../../config/skills/immich-ops ];
+
   # Host-specific overrides for desktop.
   # GUI/GPU stays pacman (nvidia/mesa, browsers, steam, DE) — do not add GUI packages here.
 

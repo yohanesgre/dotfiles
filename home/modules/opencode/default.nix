@@ -40,9 +40,34 @@ let
   # (the port is bound to 127.0.0.1 and any local process could reach it anyway); it exists
   # so the peer client authenticates deterministically instead of parsing a random password.
   peerPassword = "omp-peer-loopback-7f3c1d90b2";
+
+  extraServers = config.dotfiles.mcp.extraServers;
+
+  # `dotfiles.mcp.extraServers` in OpenCode's schema. OpenCode loads both
+  # ~/.config/opencode/opencode.json and opencode.jsonc and merges them (checked
+  # with `opencode mcp list`), so extras go in a generated JSON file beside the
+  # commented static jsonc; hosts without extras get no file at all.
+  renderServer =
+    _: s:
+    {
+      type = if s.type == "stdio" then "local" else "remote";
+      inherit (s) enabled;
+    }
+    // lib.optionalAttrs (s.type == "stdio") { command = [ s.command ] ++ s.args; }
+    // lib.optionalAttrs (s.type == "http") { inherit (s) url; }
+    // lib.optionalAttrs (s.env != { }) { environment = s.env; }
+    // lib.optionalAttrs (s.headers != { }) { inherit (s) headers; }
+    // lib.optionalAttrs (s.timeout != null) { inherit (s) timeout; };
+
+  extraMcpConfig = pkgs.writeText "opencode-extra-mcp.json" (
+    builtins.toJSON { mcp = lib.mapAttrs renderServer extraServers; }
+  );
 in
 {
   xdg.configFile."opencode/opencode.jsonc".source = ../../../config/opencode/opencode.jsonc;
+  xdg.configFile."opencode/opencode.json" = lib.mkIf (extraServers != { }) {
+    source = extraMcpConfig;
+  };
   xdg.configFile."opencode/AGENTS.md".source = ../../../config/opencode/AGENTS.md;
   xdg.configFile."opencode/CONFIGURATION.md".source = ../../../config/opencode/CONFIGURATION.md;
   xdg.configFile."opencode/agents".source = ../../../config/opencode/agents;
@@ -74,22 +99,6 @@ in
         export TYPESAFE_API_KEY
       fi
       exec "$HOME/.bun/bin/jev-mcp" "$@"
-    '')
-    # Immich MCP wrapper: immich-library-mcp reads its key only from the env.
-    # Exports the Immich key from ~/.config/immich/api.key (0600, rendered from
-    # .env.toml by home/modules/immich) into the child, so omp/opencode never
-    # need it in their own process env. Immich
-    # runs on the desktop only; elsewhere the wrapper still starts and the server
-    # reports the connection failure instead of the config breaking.
-    (pkgs.writeShellScriptBin "immich-mcp-keyfile" ''
-      if [ -s "$HOME/.config/immich/api.key" ]; then
-        IMMICH_API_KEY="$(tr -d '[:space:]' < "$HOME/.config/immich/api.key")"
-        export IMMICH_API_KEY
-      fi
-      export IMMICH_URL="''${IMMICH_URL:-http://127.0.0.1:2283}"
-      export IMMICH_PUBLIC_URL="''${IMMICH_PUBLIC_URL:-https://photos.yohanesgre.com}"
-      export TZ="''${TZ:-Asia/Jakarta}"
-      exec ${pkgs.uv}/bin/uvx --from immich-library-mcp==0.1.0 immich-library-mcp "$@"
     '')
   ];
 

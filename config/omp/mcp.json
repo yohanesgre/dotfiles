@@ -29,12 +29,6 @@
       "args": ["mcp", "--tools=agent"],
       "enabled": true
     },
-    "immich-private": {
-      "type": "stdio",
-      "command": "immich-ask-mcp",
-      "timeout": 300000,
-      "enabled": true
-    },
     "ringle": {
       "type": "http",
       "url": "${RINGLE_URL}/mcp",

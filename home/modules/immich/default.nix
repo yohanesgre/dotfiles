@@ -266,7 +266,24 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    home.packages = [ immichGuard ];
+    home.packages = [
+      immichGuard
+      # Immich MCP wrapper: immich-library-mcp reads its key only from the env.
+      # Exports the key from ~/.config/immich/api.key (0600, rendered from
+      # .env.toml by this module) into the child, so the local `immich` omp
+      # profile never needs it in its own process env. Only exists where Immich
+      # runs, since the wrapper is useless elsewhere.
+      (pkgs.writeShellScriptBin "immich-mcp-keyfile" ''
+        if [ -s "$HOME/.config/immich/api.key" ]; then
+          IMMICH_API_KEY="$(tr -d '[:space:]' < "$HOME/.config/immich/api.key")"
+          export IMMICH_API_KEY
+        fi
+        export IMMICH_URL="''${IMMICH_URL:-http://127.0.0.1:2283}"
+        export IMMICH_PUBLIC_URL="''${IMMICH_PUBLIC_URL:-https://photos.yohanesgre.com}"
+        export TZ="''${TZ:-Asia/Jakarta}"
+        exec ${pkgs.uv}/bin/uvx --from immich-library-mcp==0.1.0 immich-library-mcp "$@"
+      '')
+    ];
 
     # Claude Code: a PreToolUse hook on Bash and the file-reading tools runs
     # immich-guard (exit 2 refuses the call). ~/.claude/settings.json is

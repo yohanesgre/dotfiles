@@ -5,6 +5,34 @@
   ...
 }:
 let
+  extraServers = config.dotfiles.mcp.extraServers;
+
+  # `dotfiles.mcp.extraServers` in omp's schema. Only the fields a definition
+  # set are written, so the result stays close to the hand-written entries.
+  renderServer =
+    _: s:
+    {
+      inherit (s) type;
+    }
+    // lib.optionalAttrs (s.command != "") { inherit (s) command; }
+    // lib.optionalAttrs (s.args != [ ]) { inherit (s) args; }
+    // lib.optionalAttrs (s.env != { }) { env = s.env; }
+    // lib.optionalAttrs (s.url != "") { inherit (s) url; }
+    // lib.optionalAttrs (s.headers != { }) { inherit (s) headers; }
+    // lib.optionalAttrs (s.timeout != null) { inherit (s) timeout; }
+    // {
+      inherit (s) enabled;
+    };
+
+  # The repo file is the base; extras are merged in at build time. A host with
+  # no extras keeps copying the repo file, byte for byte.
+  staticMcp = builtins.fromJSON (builtins.readFile ../../../config/omp/mcp.json);
+  mergedMcp = pkgs.writeText "omp-mcp.json" (
+    builtins.toJSON (
+      staticMcp // { mcpServers = staticMcp.mcpServers // lib.mapAttrs renderServer extraServers; }
+    )
+  );
+
   # omp (oh-my-pi) keeps its user config in ~/.omp/agent — NOT under $XDG_CONFIG_HOME
   # (see omp://config-usage.md). The binary itself is installed by the upstream
   # installer (home/modules/upstream), like bun/rtk/opencode.
@@ -44,9 +72,14 @@ let
   # mcp.json carries the `ringle` http server; ${RINGLE_URL} / ${RINGLE_TOKEN_OMP}
   # are expanded by omp from its own environment (discovery/helpers.ts), and an
   # unset variable stays literal, which fails auth instead of the config.
+  # mcp.json is left out when extras are merged: ompExtraMcp installs the
+  # merged file instead (the loop would otherwise put the repo copy back on
+  # every switch and the extras step would rewrite it again).
   files = [
     "config.yml"
-    "mcp.json"
+  ]
+  ++ lib.optional (extraServers == { }) "mcp.json"
+  ++ [
     "models.yml"
     "AGENTS.md"
   ];
@@ -114,6 +147,19 @@ in
           fi
         fi
       '';
+
+  # Merged mcp.json from `dotfiles.mcp.extraServers` (see `files` above).
+  # cmp-guarded so an unchanged set is not rewritten on every switch.
+  home.activation.ompExtraMcp = lib.mkIf (extraServers != { }) (
+    lib.hm.dag.entryAfter [ "writeBoundary" "ompSyncConfig" ] ''
+      SRC="${mergedMcp}"
+      DST="$HOME/.omp/agent/mcp.json"
+      if [ -f "$SRC" ] && { [ ! -f "$DST" ] || ! cmp -s "$SRC" "$DST"; }; then
+        $DRY_RUN_CMD cp -f "$SRC" "$DST"
+        echo "omp: applied extra MCP servers"
+      fi
+    ''
+  );
 
   # No jev *plugin* for omp: omp-jev (0.1.1, its only release, no repository)
   # and jev-agent-tools both build their UI on pi-tui's pre-19 Component/Box

@@ -393,22 +393,6 @@ in
     immichAskMcp
   ];
 
-  # Claude Code gets the same immich-private MCP server as omp and opencode,
-  # registered once at user scope (~/.claude.json is app state, never
-  # templated; `mcp get` guards against re-adding or overwriting an edit).
-  home.activation.claudeImmichPrivate = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    CLAUDE_BIN="$HOME/.local/bin/claude"
-    if [ ! -x "$CLAUDE_BIN" ]; then
-      warn "claude binary missing; immich-private MCP not registered (continuing)"
-    elif ! "$CLAUDE_BIN" mcp get immich-private >/dev/null 2>&1; then
-      $DRY_RUN_CMD "$CLAUDE_BIN" mcp add-json --scope user immich-private \
-        '{"type":"stdio","command":"${config.home.profileDirectory}/bin/immich-ask-mcp"}' >/dev/null 2>&1 \
-        && echo "immich: registered the immich-private MCP for Claude Code" \
-        || warn "could not register the immich-private MCP for Claude Code (continuing)"
-    fi
-    true
-  '';
-
   # Copied, not linked: Nix store files all have mtime 1970, so plasmashell's
   # on-disk QML cache (keyed on path + mtime) would keep serving the first
   # build forever. A fresh copy gets a current mtime; plasmashell still needs
