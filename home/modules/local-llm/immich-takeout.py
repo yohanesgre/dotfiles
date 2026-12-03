@@ -222,8 +222,18 @@ def immich(method, path, body=None, timeout=120):
     req.add_header("x-api-key", key())
     if data is not None:
         req.add_header("content-type", "application/json")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        raw = resp.read()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read()
+    except urllib.error.HTTPError as err:
+        # Name the endpoint (ids masked) and Immich's own message.
+        try:
+            why = json.loads(err.read()).get("message")
+        except (OSError, ValueError, AttributeError):
+            why = None
+        where = re.sub(r"[0-9a-f-]{36}", "{id}", path)
+        err.msg = f"{err.msg} on {method} {where}" + (f": {why}" if why else "")
+        raise
     return json.loads(raw) if raw else None
 
 
@@ -241,9 +251,19 @@ def server_ids(checksums):
 
 
 def has_gps(asset_id, cache={}):
+    """True/False, or None when the asset is gone (deleted for good since a
+    record named it: Immich answers 400 "Not found")."""
     if asset_id not in cache:
-        exif = immich("GET", f"/assets/{asset_id}").get("exifInfo") or {}
-        cache[asset_id] = bool(exif.get("latitude") or exif.get("longitude"))
+        try:
+            a = immich("GET", f"/assets/{asset_id}")
+        except urllib.error.HTTPError as err:
+            if err.code not in (400, 404):
+                raise
+            cache[asset_id] = None
+        else:
+            exif = a.get("exifInfo") or {}
+            cache[asset_id] = (None if a.get("isTrashed") else
+                               bool(exif.get("latitude") or exif.get("longitude")))
     return cache[asset_id]
 
 
@@ -366,7 +386,10 @@ def plan(root, rec):
         for asset in assets:
             if asset in fix:
                 continue
-            if has_gps(asset):
+            gps = has_gps(asset)
+            if gps is None:
+                p["  location: asset deleted or trashed in Immich since"] += 1
+            elif gps:
                 p["  location: server already has GPS"] += 1
             else:
                 fix[asset] = loc
