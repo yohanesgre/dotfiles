@@ -16,14 +16,20 @@ let
 
   # Extra skill directories (kept out of the static set, e.g. a server-only
   # skill living in another repo). Linked under the same no-clobber rule.
+  # `"${p}"` keeps the Nix string context: `toString` would drop it, leaving a
+  # store path in the activation script that nothing realizes or keeps, so the
+  # link would be silently skipped. Do not route the path through
+  # lib.escapeShellArg either — it calls toString internally. The link name
+  # comes from the source path, not the copied store path (whose name carries
+  # the hash prefix).
   extraLinks = map (p: {
-    name = builtins.baseNameOf (toString p);
-    path = toString p;
+    name = builtins.baseNameOf p;
+    path = "${p}";
   }) config.dotfiles.skills.extra;
 
   extraLinkScript = lib.concatMapStrings (e: ''
-    if [ -d ${lib.escapeShellArg e.path} ] && { [ -L "$ROOT/${e.name}" ] || [ ! -e "$ROOT/${e.name}" ]; }; then
-      ln -sfn ${lib.escapeShellArg e.path} "$ROOT/${e.name}"
+    if [ -d "${e.path}" ] && { [ -L "$ROOT/${e.name}" ] || [ ! -e "$ROOT/${e.name}" ]; }; then
+      ln -sfn "${e.path}" "$ROOT/${e.name}"
     fi
   '') extraLinks;
 
