@@ -26,8 +26,8 @@ let
     "fastfetch"
     "zsh"
     "zsh-theme-powerlevel10k"
-    # KDE GUI for systemd units, user timers included (e.g. the Immich
-    # storage-migration timer). View/start only: unit files are Nix-managed.
+    # KDE GUI for systemd units, user timers included. View/start only: unit
+    # files are Nix-managed.
     "systemdgenie"
   ];
 

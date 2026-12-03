@@ -141,7 +141,7 @@ if command -v nix >/dev/null 2>&1; then
     echo -e "${GREEN}✓ Nix installed: $(nix --version)${NC}"
     echo -e "  Mode: $MODE"
     echo ""
-    echo -e "  Next: ${CYAN}bash scripts/hm-switch.sh laptop${NC}"
+    echo -e "  Next: ${CYAN}bash scripts/hm-switch.sh cachyos${NC}"
     echo -e "  Or reload shell: ${CYAN}source ~/.zshrc${NC} / ${CYAN}exec \$SHELL -l${NC}"
 else
     echo -e "${RED}✗ Nix install finished but nix not in PATH${NC}" >&2

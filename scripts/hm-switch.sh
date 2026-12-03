@@ -1,43 +1,73 @@
 #!/usr/bin/env bash
 # home-manager switch helper: HOST arg -> home-manager switch --flake .#yohanes@$HOST -b backup
+# Hosts: cachyos (CachyOS profile + shared base), omarchy (shared base only).
 set -euo pipefail
 
+usage() {
+    cat <<'EOF'
+Usage: hm-switch.sh [--remote] [--dry] [HOST]
+  HOST        cachyos | omarchy (auto-detected when omitted)
+  --remote    build from github:yohanesgre/dotfiles instead of this checkout
+  --dry       print the home-manager command instead of running it
+EOF
+}
+
 REMOTE=false
+DRY=false
 ARGS=()
 for arg in "$@"; do
     case "$arg" in
         --remote) REMOTE=true ;;
+        --dry) DRY=true ;;
+        --help|-h)
+            usage
+            exit 0
+            ;;
+        -*)
+            echo "hm-switch: unknown flag $arg" >&2
+            usage >&2
+            exit 2
+            ;;
         *) ARGS+=("$arg") ;;
     esac
 done
 set -- "${ARGS[@]}"
 HOST="${1:-}"
+if [ $# -gt 1 ]; then
+    echo "hm-switch: at most one HOST argument" >&2
+    usage >&2
+    exit 2
+fi
+
+# The server machine is built from its own private repo (hs-switch). This repo
+# has no server host: applying cachyos there would drop the server modules.
+if [ "$(hostname 2>/dev/null || cat /etc/hostname 2>/dev/null || uname -n)" = "homeserver" ]; then
+    echo "hm-switch: refusing on hostname homeserver — use ~/projects/homeserver/bin/hs-switch" >&2
+    exit 1
+fi
 
 # auto-detect if no arg: Omarchy first (by its install markers, since the
-# hostname may be anything — even dell-xps13 after a reinstall, which would
-# otherwise apply the CachyOS profile), then hostname, fallback to dell-xps13
-if [ -z "$HOST" ] && { [ -d /usr/share/omarchy ] || [ -d "$HOME/.local/share/omarchy" ]; }; then
-    HOST="omarchy"
-    echo "→ auto HOST=omarchy (Omarchy install detected)" >&2
-fi
+# hostname is irrelevant), then a CachyOS system by /etc/os-release.
 if [ -z "$HOST" ]; then
-    HOST="$(hostname 2>/dev/null || echo dell-xps13)"
-    # normalize: full hostname -> short dell-xps13, homestation -> desktop
-    case "$HOST" in
-        dell-xps13-cachyos) HOST="dell-xps13" ;;
-        dell-xps13*) HOST="dell-xps13" ;;
-        homestation|desktop) HOST="desktop" ;;
-        desktop|laptop|dell-xps13|omarchy) ;;
-        *) echo "Unknown hostname $HOST, fallback to dell-xps13" >&2; HOST="dell-xps13" ;;
-    esac
-    echo "→ auto HOST=$HOST (from hostname)" >&2
+    if [ -d /usr/share/omarchy ] || [ -d "$HOME/.local/share/omarchy" ]; then
+        HOST="omarchy"
+        echo "→ auto HOST=omarchy (Omarchy install detected)" >&2
+    elif grep -q '^ID=cachyos$' /etc/os-release 2>/dev/null; then
+        HOST="cachyos"
+        echo "→ auto HOST=cachyos (/etc/os-release ID=cachyos)" >&2
+    else
+        echo "hm-switch: cannot detect the host; pass cachyos or omarchy" >&2
+        exit 1
+    fi
 fi
 
-# alias: laptop <-> dell-xps13 (same config, canonical is dell-xps13) — only for local
-if [ "$REMOTE" = false ] && [ "$HOST" = "laptop" ]; then
-    HOST="dell-xps13"
-    echo "→ alias laptop -> dell-xps13" >&2
-fi
+case "$HOST" in
+    cachyos|omarchy) ;;
+    *)
+        echo "Unknown host: $HOST (expected cachyos|omarchy)" >&2
+        exit 1
+        ;;
+esac
 
 # shellcheck disable=SC1091
 # Source Nix profile: support both daemon (multi-user) and single-user (--no-daemon / --no-sudo)
@@ -54,21 +84,6 @@ done
 # Ensure nix bins on PATH for single-user installs
 export PATH="$HOME/.nix-profile/bin:/nix/var/nix/profiles/default/bin:$PATH"
 unset _nix_profile
-
-case "$HOST" in
-    desktop|homestation|laptop|dell-xps13|dell-xps13-cachyos|omarchy) ;;
-    *)
-        echo "Unknown host: $HOST (expected desktop|laptop|dell-xps13|dell-xps13-cachyos|omarchy)" >&2
-        exit 1
-        ;;
-esac
-# normalize alias dell-xps13-cachyos -> dell-xps13 (canonical short), homestation -> desktop
-if [ "$HOST" = "dell-xps13-cachyos" ]; then
-    HOST="dell-xps13"
-fi
-if [ "$HOST" = "homestation" ]; then
-    HOST="desktop"
-fi
 
 # Resolve flake ref: local repo vs remote github (no clone)
 if [ "$REMOTE" = true ]; then
@@ -100,4 +115,7 @@ else
 fi
 
 echo "→ ${HM_CMD[*]} switch --flake $FLAKE_REF -b backup"
+if [ "$DRY" = true ]; then
+    exit 0
+fi
 exec "${HM_CMD[@]}" switch --flake "$FLAKE_REF" -b backup

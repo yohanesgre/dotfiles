@@ -5,11 +5,11 @@
 # - hm-switch ke host yang sesuai
 #
 # Usage:
-#   bash scripts/bootstrap.sh                          # auto detect host (dell-xps13/desktop/laptop)
-#   bash scripts/bootstrap.sh --host dell-xps13        # explicit host
-#   bash scripts/bootstrap.sh --host laptop --no-nopasswd  # skip nopasswd setup
-#   bash scripts/bootstrap.sh --host dell-xps13 --full-nopasswd  # full NOPASSWD:ALL
-#   bash scripts/bootstrap.sh --remote --host dell-xps13  # no clone, github:yohanesgre/dotfiles
+#   bash scripts/bootstrap.sh                          # auto detect host (cachyos/omarchy)
+#   bash scripts/bootstrap.sh --host cachyos           # explicit host
+#   bash scripts/bootstrap.sh --host cachyos --no-nopasswd  # skip nopasswd setup
+#   bash scripts/bootstrap.sh --host cachyos --full-nopasswd  # full NOPASSWD:ALL
+#   bash scripts/bootstrap.sh --remote --host cachyos  # no clone, github:yohanesgre/dotfiles
 #   bash scripts/bootstrap.sh --yes                    # non-interactive
 set -euo pipefail
 
@@ -42,22 +42,23 @@ while [ $# -gt 0 ]; do
             sed -n '2,30p' "$0"
             exit 0
             ;;
-        desktop|laptop|dell-xps13|dell-xps13-cachyos)
+        cachyos|omarchy)
             HOST="$1"; shift
             ;;
         *) echo "Unknown arg: $1" >&2; exit 1 ;;
     esac
 done
 
-# auto host
+# auto host: Omarchy markers first, then /etc/os-release
 if [ -z "$HOST" ]; then
-    HOST="$(hostname 2>/dev/null || echo dell-xps13)"
-    case "$HOST" in
-        dell-xps13-cachyos) HOST="dell-xps13" ;;
-        dell-xps13*) HOST="dell-xps13" ;;
-        desktop|laptop) ;;
-        *) HOST="dell-xps13" ;;
-    esac
+    if [ -d /usr/share/omarchy ] || [ -d "$HOME/.local/share/omarchy" ]; then
+        HOST="omarchy"
+    elif grep -q '^ID=cachyos$' /etc/os-release 2>/dev/null; then
+        HOST="cachyos"
+    else
+        echo "Cannot detect the host; pass --host cachyos or --host omarchy" >&2
+        exit 1
+    fi
     echo -e "${CYAN}→ auto host: $HOST${NC}"
 fi
 

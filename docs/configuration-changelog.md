@@ -4,6 +4,36 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-12-04 — server split: server modules, keys and docs removed
+
+The machine's server role moved to a separate private repo built on this
+flake's `homeManagerModules` + `lib.mkHome`, so dotfiles is personal config
+again.
+
+- Hosts are `yohanes@cachyos` (renamed from `laptop`) and `yohanes@omarchy`;
+  `desktop`, `laptop`, `dell-xps13`, `dell-xps13-cachyos` and
+  `home/hosts/desktop.nix` are gone.
+- `home/modules/{nas,immich,local-llm,hermes}`, `config/hermes`, the three
+  hermes scripts, `config/skills/immich-ops` and `docs/immich-workflow.html`
+  moved out (deleted here).
+- `scripts/hm-switch.sh`: no hostname mapping. `cachyos` from
+  `/etc/os-release` `ID`, Omarchy from its install markers; an explicit host
+  must be `cachyos` or `omarchy`; the script refuses on the server machine
+  and points at that repo's switch. `--dry` added.
+- `home/modules/env`, `config/zsh/extra.zsh`, `scripts/load-env.sh`: dropped
+  the Discord/owner/Immich key exclusions, the leaked-env heal step and the
+  Hermes per-profile load; `HERMES_HOME` and `OLLAMA_CONTEXT_LENGTH` are no
+  longer exported from zsh (the server host sets both as session variables).
+- `.env.toml.example`: server keys removed; they live in the private repo's
+  env file. `scripts/validate.sh` no longer checks Hermes profiles; `herdr`
+  no longer cleans `$HOME/apps/hermes/skills/luvus`.
+- `AGENTS.md`, `README.md`, `docs/README.md`, `config/opencode/CONFIGURATION.md`
+  and the pacman comment lost the NAS/Immich/Hermes rules. The immich-guard
+  extension and plugin stay and allow everything where the guard binary is
+  absent.
+- The user removes the server keys from `.env.toml` before this lands: the
+  env module no longer filters them.
+
 ## 2026-12-01 — OpenBot removed
 
 OpenBot is no longer used. The Docker container, its module and its docs are

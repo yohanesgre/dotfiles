@@ -73,9 +73,4 @@ elif [[ -f "$GLOBAL_TOML" ]]; then
     _load_toml_one "$GLOBAL_TOML"
 fi
 
-# Hermes per-profile: TOML only
-for hf in "$HOME/apps/hermes/profiles"/*/.env.toml; do
-    [[ -f "$hf" ]] && _load_toml_one "$hf"
-done
-
 echo "done"

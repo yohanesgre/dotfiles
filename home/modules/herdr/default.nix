@@ -48,8 +48,7 @@
           "$HOME/.omp/agent/skills/luvus" \
           "$HOME/.agents/skills/luvus" \
           "$HOME/.claude/skills/luvus" \
-          "$HOME/.letta/skills/luvus" \
-          "$HOME/apps/hermes/skills/luvus"
+          "$HOME/.letta/skills/luvus"
         do
           if [ -e "$d" ] || [ -L "$d" ]; then
             $DRY_RUN_CMD rm -rf "$d"

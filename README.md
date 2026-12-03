@@ -1,6 +1,6 @@
 # yohanes dotfiles — Nix flake + home-manager
 
-Reproducible dotfiles for `x86_64-linux`: CachyOS desktop and `dell-xps13` (aliases `laptop`, `dell-xps13-cachyos`), plus an Omarchy host. Nix flakes + home-manager declare config only; binaries come from pacman/upstream. https://github.com/yohanesgre/dotfiles
+Reproducible dotfiles for `x86_64-linux`: CachyOS (`cachyos`) and an Omarchy host. Nix flakes + home-manager declare config only; binaries come from pacman/upstream. https://github.com/yohanesgre/dotfiles
 
 ## Install
 
@@ -9,8 +9,8 @@ No clone — direct from GitHub flake:
 ```bash
 sh <(curl -fsLS https://nixos.org/nix/install) --no-daemon   # or --daemon (needs sudo)
 source ~/.nix-profile/etc/profile.d/nix.sh
-nix run github:nix-community/home-manager -- switch --flake github:yohanesgre/dotfiles#yohanes@dell-xps13 -b backup
-# hosts: dell-xps13 | laptop | desktop | omarchy
+nix run github:nix-community/home-manager -- switch --flake github:yohanesgre/dotfiles#yohanes@cachyos -b backup
+# hosts: cachyos | omarchy
 ```
 
 `omarchy` is for a machine installed from the Omarchy ISO (Arch + Hyprland). It applies the shared base only and leaves packages, the login shell (bash), nvim, fastfetch and the terminal to Omarchy; see `home/hosts/omarchy.nix` for prerequisites and the files both sides still touch. `scripts/hm-switch.sh` picks it automatically when `/usr/share/omarchy` or `~/.local/share/omarchy` exists. The `hm*` shortcuts below are zsh aliases, so on Omarchy run `scripts/hm-switch.sh` directly or add them to `~/.bashrc`.
@@ -20,14 +20,14 @@ With clone (dev):
 ```bash
 git clone https://github.com/yohanesgre/dotfiles.git ~/projects/dotfiles
 cd ~/projects/dotfiles
-bash scripts/bootstrap.sh --host dell-xps13 --full   # nopasswd + Nix + switch; add --remote for no-clone
-# manual: scripts/install-nix.sh [--no-sudo|--daemon], then scripts/hm-switch.sh dell-xps13
+bash scripts/bootstrap.sh --host cachyos --full   # nopasswd + Nix + switch; add --remote for no-clone
+# manual: scripts/install-nix.sh [--no-sudo|--daemon], then scripts/hm-switch.sh cachyos
 ```
 
 Bootstrap one-liner without clone:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yohanesgre/dotfiles/main/scripts/bootstrap.sh | bash -s -- --remote --host dell-xps13 --full
+curl -fsSL https://raw.githubusercontent.com/yohanesgre/dotfiles/main/scripts/bootstrap.sh | bash -s -- --remote --host cachyos --full
 ```
 
 Prereqs: Nix 2.35+ with flakes (`experimental-features = nix-command flakes`), `git`, `curl`.
@@ -71,21 +71,19 @@ hm-validate  # scripts/validate.sh
 ## Layout
 
 ```
-flake.nix                   # nixpkgs-unstable + home-manager; mkHome (5 homeConfigurations); devShells; nixfmt
+flake.nix                   # nixpkgs-unstable + home-manager; mkHome (2 homeConfigurations); devShells; nixfmt
 home/common.nix             # platform-neutral shared imports (every host)
 home/profiles/cachyos.nix   # CachyOS layer: pacman, zsh, ghostty, fastfetch, neovim
-home/hosts/{desktop,laptop}.nix   # CachyOS hosts: import the profile (desktop also hermes)
+home/hosts/cachyos.nix      # CachyOS host: imports the profile
 home/hosts/omarchy.nix      # Omarchy host: shared base only, no CachyOS profile
 home/modules/pacman/        # declarative pacman + AUR list, synced every switch (CachyOS profile)
 home/modules/upstream/      # bun / codegraph / rtk / engram / herdr / omp / dsh / jev-mcp / cf installers
 home/modules/manual/        # manual activation hook (no-op; installers live in upstream/)
-home/modules/               # shared: env, opencode, codex, omp, dsh, claude, ringle, herdr, nix, skills
+home/modules/               # shared: env, mcp, opencode, codex, omp, dsh, claude, ringle, herdr, nix, skills
                             # CachyOS profile: pacman, shell (zsh), terminal (ghostty), fastfetch, neovim
-                            # desktop only: hermes, nas, immich
                             # claude/ = Claude Code + Desktop (upstream installers), ringle MCP, settings
                             # dsh/ = DeepSeek Harness global MCP patch + shared instructions + Chrome webapp
                             # ringle/ = ringle CLI wrapper + 5-min read-only vault pull timer
-                            # nas/ = Nextcloud family cloud + tunnel + LAN DNS/TLS (dnsmasq/Caddy) on /mnt/nas (desktop)
                             # nix/ = weekly auto garbage collection (systemd user timer + sudo)
 config/                     # raw configs symlinked via xdg.configFile (omp + some opencode files: copied, see modules)
 config/agents/RULES.md      # global agent rules shared by Claude Code, omp, opencode, codex, dsh
@@ -93,9 +91,11 @@ config/skills/              # committed skills only: local-authored + wired upst
 config/skills/sources.json  # externalized skill sources (per-project install manifest)
 scripts/                    # bootstrap, install-nix, setup-nopasswd-sudo, hm-switch, pacman-sync,
                             # install-manual, load-env, validate, validate-skills, check-secrets,
-                            # skills-sync, design-systems-sync, rapl-user-access,
-                            # hermes: render-hermes-config, sync-hermes-config.py, sync-hermes-plugins
+                            # skills-sync, design-systems-sync, rapl-user-access
 ```
+
+Server modules are not here: they live in a separate private repo that builds
+on this flake's `homeManagerModules` and `lib.mkHome`.
 
 ## Package boundary
 
@@ -118,7 +118,7 @@ git config core.hooksPath .githooks
 ## Workflow
 
 ```bash
-git pull && hm dell-xps13     # switch (auto host if omitted)
+git pull && hm cachyos         # switch (auto host if omitted)
 hm-check && hm-validate       # flake check + validation suite
 nix flake update              # bump inputs (commit flake.lock)
 hm-fmt                        # format before commit

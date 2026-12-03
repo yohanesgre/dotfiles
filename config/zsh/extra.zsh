@@ -3,10 +3,6 @@
 # Arch's `zed` package ships the CLI as `zeditor`, not `zed`.
 command -v zeditor >/dev/null 2>&1 && alias zed='zeditor'
 
-# Keep omp's implicit Ollama provider sized to the server's runtime context
-# (host: /etc/systemd/system/ollama.service.d/context.conf).
-export OLLAMA_CONTEXT_LENGTH="${OLLAMA_CONTEXT_LENGTH:-8192}"
-
 # CachyOS config provides extra aliases but clobbers HM's oh-my-zsh — save HM vars
 local _HM_ZSH="$ZSH" _HM_ZSH_CUSTOM="$ZSH_CUSTOM"
 if [[ -f /usr/share/cachyos-zsh-config/cachyos-config.zsh ]]; then
@@ -38,10 +34,6 @@ except Exception as e:
     print(f"toml parse error {p}: {e}", file=sys.stderr)
     sys.exit(1)
 def emit(k, v):
-    # Gateway credentials belong to each profile's own .env under HERMES_HOME. Exporting them
-    # into the session makes the CLI's "default" profile claim another profile's bot token.
-    if k.startswith(("DISCORD_BOT_TOKEN", "DISCORD_ALLOWED_USERS", "OWNER_DISCORD_USER_ID", "IMMICH_API_KEY")):
-        return
     if isinstance(v, dict):
         for sk, sv in v.items():
             emit(f"{k}_{sk}", sv)
@@ -66,13 +58,6 @@ elif [[ -f "$HOME/.env.toml" ]]; then
   set -a; __load_toml_env "$HOME/.env.toml"; set +a
 fi
 unset -f __load_toml_env 2>/dev/null || true
-
-# Per-profile hermes env is NOT loaded into interactive shells: each profile's .env/.env.toml
-# is owned by that profile's gateway (hermes_cli/env_loader under HERMES_HOME). Sourcing all of
-# them here made the last profile (yola) overwrite DISCORD_BOT_TOKEN for every shell, which is
-# exactly the collision `hermes gateway status` reports as a duplicate credential.
-
-export HERMES_HOME="$HOME/apps/hermes"
 
 # zoxide init — smart cd (`z <keyword>`); noop until zoxide is installed
 command -v zoxide >/dev/null 2>&1 && eval "$(zoxide init zsh)"

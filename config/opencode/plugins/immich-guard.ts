@@ -1,8 +1,8 @@
 // Immich privacy guard (2026-12-01): every shell command and file path goes
-// through `immich-guard` (home/modules/immich/immich-guard.py, the rule set
-// shared with omp and Claude Code) before OpenCode runs it; a blocked call
-// throws, which refuses it. Hosts without Immich have no immich-guard binary
-// and allow everything. Catches drift, not an adversary.
+// through `immich-guard` (the immich module in the private server repo, the
+// rule set shared with omp and Claude Code) before OpenCode runs it; a blocked
+// call throws, which refuses it. Hosts without Immich have no immich-guard
+// binary and allow everything. Catches drift, not an adversary.
 import { spawnSync } from "node:child_process"
 import { homedir } from "node:os"
 import { join } from "node:path"

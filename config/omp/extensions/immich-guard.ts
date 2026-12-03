@@ -6,10 +6,10 @@ import { join } from 'node:path';
 // Immich privacy guard (2026-12-01). A cloud model with a shell bypassed the
 // immich-private boundary: it read ~/.config/immich/api.key, curled the API
 // (uploads, metadata edits) and ran psql in immich_postgres, even after being
-// told to use ask_photos. Rules in AGENTS.md and the immich-ops skill did not
+// told to use ask_photos. Server-repo rules and the immich-ops skill did not
 // stop it, so every shell command and file path goes through `immich-guard`
-// (home/modules/immich/immich-guard.py, the one rule set shared with opencode
-// and Claude Code) before omp runs it.
+// (the immich module in the private server repo, one rule set shared with
+// opencode and Claude Code) before omp runs it.
 //
 // Hosts without Immich have no immich-guard binary: the call is allowed.
 // Catches drift, not an adversary: an obfuscated command is not matched.

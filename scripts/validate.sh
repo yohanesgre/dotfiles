@@ -375,15 +375,6 @@ else
     check "no secrets in tracked files" bash "$REPO_ROOT/scripts/check-secrets.sh"
 fi
 
-# Hermes configs must use placeholders, never raw snowflake IDs.
-for rel in "${TRACKED_FILES[@]}"; do
-    [[ "$rel" == config/hermes/profiles/* ]] || continue
-    if grep -Eq "'[0-9]{17,19}'" "$rel"; then
-        check "$rel uses placeholders (no raw channel IDs)" false
-    else
-        check "$rel uses placeholders (no raw channel IDs)" true
-    fi
-done
 echo ""
 
 # ── Check 11: Design-Systems Corpus Gate ───────────────────────────────────

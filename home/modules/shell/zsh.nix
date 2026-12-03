@@ -56,7 +56,7 @@
   home.file.".oh-my-zsh/custom/themes/powerlevel10k.zsh-theme".source =
     config.lib.file.mkOutOfStoreSymlink "/usr/share/zsh-theme-powerlevel10k/powerlevel10k.zsh-theme";
 
-  # Force zsh as default login shell on every machine (CachyOS desktop/laptop/dell-xps13)
+  # Force zsh as default login shell on the CachyOS host
   # - ensures /usr/bin/zsh (pacman) is in /etc/shells
   # - chsh to zsh if current shell is not zsh
   home.activation.forceZshShell = lib.hm.dag.entryAfter [ "writeBoundary" ] ''

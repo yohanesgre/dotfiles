@@ -247,7 +247,7 @@ in
   '';
 
   # immich-guard plugin: refuses shell commands and paths that bypass the
-  # Immich privacy boundary (rules in home/modules/immich/immich-guard.py).
+  # Immich privacy boundary (rules in the private server repo's immich module).
   # Deployed on every host; it allows everything where immich-guard is absent.
   home.activation.opencodeSyncImmichGuardPlugin = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     IG_SRC="${../../../config/opencode/plugins/immich-guard.ts}"

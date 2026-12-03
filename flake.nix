@@ -30,12 +30,8 @@
         };
     in
     {
-      homeConfigurations."yohanes@desktop" = mkHome ./home/hosts/desktop.nix;
-      homeConfigurations."yohanes@laptop" = mkHome ./home/hosts/laptop.nix;
-      # canonical short name for this machine (dell-xps13) -> same as laptop
-      homeConfigurations."yohanes@dell-xps13" = mkHome ./home/hosts/laptop.nix;
-      # alias: full hostname dell-xps13-cachyos -> same config
-      homeConfigurations."yohanes@dell-xps13-cachyos" = mkHome ./home/hosts/laptop.nix;
+      # CachyOS host: the CachyOS profile on the shared base.
+      homeConfigurations."yohanes@cachyos" = mkHome ./home/hosts/cachyos.nix;
       # Omarchy (Arch + Hyprland): shared base without the CachyOS profile
       homeConfigurations."yohanes@omarchy" = mkHome ./home/hosts/omarchy.nix;
 
