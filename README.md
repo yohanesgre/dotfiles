@@ -37,7 +37,8 @@ Prereqs: Nix 2.35+ with flakes (`experimental-features = nix-command flakes`), `
 Omarchy (Arch + Hyprland) keeps ownership of packages, nvim, fastfetch and the
 terminal. The login shell is zsh from `omarchy-zsh`; the host owns `~/.zshrc`
 and only sources a dotfiles fragment for what Omarchy does not ship
-(zsh-autosuggestions, `HIST_FCNTL_LOCK`, `zed`). The `omarchy` host imports only
+(zsh-autosuggestions, `HIST_FCNTL_LOCK`, `zed`, nix Tab completion, the
+Flutter/Android toolchain). The `omarchy` host imports only
 the shared base (no `home/profiles/cachyos.nix`):
 
 ```bash
@@ -101,7 +102,7 @@ on this flake's `homeManagerModules` and `lib.mkHome`.
 
 ## Package boundary
 
-- **Omarchy host** — Omarchy owns packages (`omarchy update`), nvim, fastfetch, ghostty and `~/.zshrc`; `home/profiles/cachyos.nix` is not imported there. It also ships several AI CLIs as mise tools (`claude`, `codex`, `opencode`, `oh-my-pi`) that shadow the upstream/bun copies in `PATH` (`~/.local/share/mise/command-wrappers/bin` sits before `~/.nix-profile/bin` and `~/.bun/bin`). Configs are shared either way (same `~/.claude.json`, `~/.config/opencode`, `~/.omp`), but the binaries are not: the dotfiles installs still run and update on every switch.
+- **Omarchy host** — Omarchy owns packages (`omarchy update`), nvim, fastfetch, ghostty and `~/.zshrc`; `home/profiles/cachyos.nix` is not imported there. It also ships several AI CLIs as mise tools (`claude`, `codex`, `opencode`, `oh-my-pi`) that shadow the upstream/bun copies in `PATH`: `mise activate` prepends its shims after the fragment's PATH block, so an interactive shell resolves `omp`/`opencode`/`dsh` from `~/.bun/bin` only on the first command of a session (the precmd hook has not run yet) and from mise afterwards. Non-interactive shells (`bash -lc`) get mise throughout. Configs are shared either way (same `~/.claude.json`, `~/.config/opencode`, `~/.omp`), but the binaries are not: the dotfiles installs still run and update on every switch.
 - **Nix** — declarative config only (dotfiles, symlinks, activation scripts). No nixpkgs CLI packages (policy 2026-09-07). `home.packages` exceptions: `meslo-lgs-nf` (ghostty), `stdenv.cc.cc.lib` (opencode sharp), and the `jev-mcp-keyfile` wrapper script.
 - **pacman/CachyOS** — stable CLI (git/curl/jq/ripgrep/fd/fzf/bat/eza/zoxide/nodejs/npm/go/neovim/fastfetch/zsh/p10k), declared in `home/modules/pacman` and installed if missing each switch. GUI/GPU/DE/browsers/gaming also come from pacman (avoids nixGL mismatch) but are installed by hand, not declared. Not used on the Omarchy host, where Omarchy owns packages.
 - **AUR (prebuilt)** — `ghostty-nightly-bin` and `ladybird-bin`: the repos ship `ghostty` 1.3.1 while upstream master is ahead (1.4.0 tagged 2026-10-27, no official Linux binaries; `ghostty-git` does not build with zig 0.17), and Ladybird has no repo package at all (only an AUR source build through vcpkg). Same pacman activation installs them via `yay`/`paru` — only when missing, never rebuilt on a switch — after removing the repo trio `ghostty`/`-shell-integration`/`-terminfo`; updates ride `yay -Syu`.

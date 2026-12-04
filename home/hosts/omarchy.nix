@@ -47,6 +47,19 @@
     )
     export PATH
 
+    # --- Flutter / Android toolchain ---
+    # Was hand-appended to ~/.zshrc, which `omarchy-setup-zsh` overwrites (it
+    # keeps a .backup, so the exports came back only by luck). Lives here so a
+    # switch restores it. Values match ~/.config/environment.d/90-android-flutter.conf,
+    # which covers the non-PATH variables for the systemd session; PATH there is
+    # inert (systemd ignores PATH in environment.d), so the shell sets it.
+    export JAVA_HOME="$HOME/.local/opt/jdk-21"
+    export ANDROID_HOME="$HOME/Android/Sdk"
+    export ANDROID_SDK_ROOT="$ANDROID_HOME"
+    export CHROME_EXECUTABLE=/usr/bin/google-chrome-stable
+    export ANDROID_AVD_HOME="$HOME/.config/.android/avd"
+    export PATH="$HOME/fvm/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$JAVA_HOME/bin:$PATH"
+
     alias hm="$HOME/projects/dotfiles/scripts/hm-switch.sh"
     alias hm-remote="$HOME/projects/dotfiles/scripts/hm-switch.sh --remote"
     alias hm-check="nix flake check --no-build"
@@ -62,6 +75,25 @@
     # terminals appending at once can corrupt ~/.zsh_history. home-manager's
     # zsh module sets the lock on CachyOS; nothing here does.
     setopt HIST_FCNTL_LOCK
+
+    # nix/home-manager Tab completion. Home Manager on CachyOS puts
+    # $NIX_PROFILES/*/share/zsh/site-functions on fpath before compinit; here
+    # omarchy-zsh runs compinit in `zoptions` before this fragment is sourced,
+    # so fpath alone never reaches it. Wiring the two functions directly costs
+    # ~0.2 ms and avoids re-running compinit (which would rewrite
+    # ~/.zcompdump on every shell).
+    typeset -U fpath
+    for _nixdir in ''${(z)NIX_PROFILES}; do
+      fpath+=(
+        "$_nixdir/share/zsh/site-functions"
+        "$_nixdir/share/zsh/$ZSH_VERSION/functions"
+        "$_nixdir/share/zsh/vendor-completions"
+      )
+    done
+    unset _nixdir
+    autoload -Uz _nix _home-manager 2>/dev/null
+    (( $+functions[_nix] )) && compdef _nix nix
+    (( $+functions[_home-manager] )) && compdef _home-manager home-manager
 
     # zsh-autosuggestions (pacman: zsh-autosuggestions, installed by the
     # omarchyZshAutosuggestions activation below). Sourced after the
@@ -79,6 +111,20 @@
       fi
     done
     unset _zas
+  '';
+
+  # The rest of the Flutter/Android environment for the systemd session (user
+  # services, uwsm, GUI apps). No PATH: systemd ignores PATH in environment.d
+  # files, which is why the shell fragment above sets it. Was hand-written at
+  # ~/.config/environment.d/90-android-flutter.conf (with an inert PATH line);
+  # now a switch owns it.
+  xdg.configFile."environment.d/90-android-flutter.conf".text = ''
+    # Android SDK + Flutter toolchain (user-space install)
+    JAVA_HOME=/home/yohanes/.local/opt/jdk-21
+    ANDROID_HOME=/home/yohanes/Android/Sdk
+    ANDROID_SDK_ROOT=/home/yohanes/Android/Sdk
+    ANDROID_AVD_HOME=/home/yohanes/.config/.android/avd
+    CHROME_EXECUTABLE=/usr/bin/google-chrome-stable
   '';
 
   # zsh-autosuggestions is not an omarchy-zsh dependency, so nothing sources

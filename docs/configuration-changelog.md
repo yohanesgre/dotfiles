@@ -82,10 +82,37 @@ missing autosuggestions/history behaviour.
   binary shadowing on that host, and that `.env.toml` reaches users through
   `environment.d` rather than the shell.
 
-Gaps left deliberately (Omarchy owns these layers): ghostty config, fastfetch
-config, `~/.config/nvim` (LazyVim, diverged from `config/nvim`), starship
-(Omarchy default, unmodified), and the Android/Flutter env block Omarchy's
-`~/.zshrc` carries by hand (also already in `environment.d`).
+Second pass (same day): the remaining unmanaged surfaces.
+
+- `home/hosts/omarchy.nix` fragment: nix + home-manager Tab completion.
+  omarchy-zsh runs `compinit` inside `zoptions`, before the fragment is
+  sourced, so `$NIX_PROFILES/*/share/zsh/site-functions` never reached it and
+  `nix <Tab>` completed like a filename. The fragment now appends those dirs to
+  `fpath` and registers the two functions with `compdef` (~0.2 ms). Re-running
+  `compinit` instead would rewrite `~/.zcompdump` every shell (~140 ms with the
+  extra dirs, verified).
+- Flutter/Android toolchain moved into the repo: the exports were appended by
+  hand to `~/.zshrc` and `~/.bashrc`, exactly the file `omarchy-setup-zsh`
+  overwrites. They now live in the fragment, and the non-PATH half in
+  `xdg.configFile` `environment.d/90-android-flutter.conf` (previously
+  hand-written). That file had a `PATH=` line systemd ignores — dropped; the
+  shell sets PATH. Both hand-written blocks deleted.
+- README: the mise-shadowing note was wrong about ordering. `mise activate`
+  prepends its shims via a precmd hook, so an interactive zsh resolves
+  `omp`/`opencode`/`dsh` from `~/.bun/bin` for the first command of a session
+  and from mise afterwards; `bash -lc` gets mise throughout. Nothing is broken
+  (both copies are the same version today), but the note now matches the shell.
+- Verified after the edits: interactive zsh resolves JAVA/ANDROID/AVD/CHROME,
+  `adb` and `fvm`, `_comps[nix]=_nix`, autosuggest + syntax-highlighting
+  widgets both live, `HIST_FCNTL_LOCK` on; a PTY test typed `echo HEL` against a
+  seeded history and End-of-line accepted `LO_SUGGEST_OK` and ran it.
+
+Still not ported, on purpose: `extract` (tar/bsdtar already cover it),
+`CODEGRAPH_TELEMETRY=0` + `cgi`/`cgs` (no usage in the shell history; every MCP
+config sets the var itself), the `unity` wrapper (DISPLAY/WAYLAND_DISPLAY are
+already in the session; XAUTHORITY is unset but no xauth files exist either),
+NIMBUS/profile inits (absent), and the fastfetch/nvim/ghostty configs Omarchy
+owns.
 
 ## 2026-12-04 — omp `opencode_peer` removed
 
