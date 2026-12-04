@@ -24,6 +24,8 @@
   #   kitty-graphics terminal (bundled Electron under ~/.local/share); official
   #   installer, installed only when missing and updated by hand
   #   (`terminal-browser upgrade`).
+  # - android: Google's Android CLI (open beta 2026-12) — official installer to
+  #   ~/.local/bin; `android update` self-updates. Not the SDK cmdline-tools.
   # Stable CLI (git/curl/jq/rg/fd/fzf/bat/eza/zoxide/nodejs/go/neovim/fastfetch)
   # comes from pacman/CachyOS since 2026-09-07 — see home/modules/pacman
   # (no nixpkgs packages in the profile).
@@ -150,6 +152,23 @@
     else
       info "installing terminal-browser (zenbu-labs)..."
       curl -fsSL https://terminal-browser.sh/install | bash 2>&1 || warn "terminal-browser install failed (continuing)"
+    fi
+
+    # android: Google's Android CLI (developer.android.com/tools/agents/android-cli,
+    # open beta 2026-12). A separate product from the SDK cmdline-tools
+    # (sdkmanager/avdmanager) — it manages the same SDK through `android sdk
+    # install|list|update` and adds `android init` skills for agents. Flutter
+    # does not use it; Elevarm's setup screen checks for it, and it replaces
+    # `sdkmanager` for package management without Android Studio.
+    # The official installer writes the binary to $HOME/.local/bin (hardcoded,
+    # no override), so is_upstream sees it. `android update` self-updates, like
+    # herdr; re-running install.sh fetches latest.
+    if is_upstream android; then
+      info "updating android (Android CLI)..."
+      android update 2>&1 || warn "android update failed (continuing)"
+    else
+      info "installing Android CLI (google/android-cli)..."
+      curl -fsSL https://dl.google.com/android/cli/latest/linux_x86_64/install.sh | bash 2>&1 || warn "Android CLI install failed (continuing)"
     fi
 
     # omp: oh-my-pi — bun global install (bin: omp). Config is declarative

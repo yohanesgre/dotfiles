@@ -47,18 +47,9 @@
     )
     export PATH
 
-    # --- Flutter / Android toolchain ---
-    # Was hand-appended to ~/.zshrc, which `omarchy-setup-zsh` overwrites (it
-    # keeps a .backup, so the exports came back only by luck). Lives here so a
-    # switch restores it. Values match ~/.config/environment.d/90-android-flutter.conf,
-    # which covers the non-PATH variables for the systemd session; PATH there is
-    # inert (systemd ignores PATH in environment.d), so the shell sets it.
-    export JAVA_HOME="$HOME/.local/opt/jdk-21"
-    export ANDROID_HOME="$HOME/Android/Sdk"
-    export ANDROID_SDK_ROOT="$ANDROID_HOME"
-    export CHROME_EXECUTABLE=/usr/bin/google-chrome-stable
-    export ANDROID_AVD_HOME="$HOME/.config/.android/avd"
-    export PATH="$HOME/fvm/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$JAVA_HOME/bin:$PATH"
+    # Flutter / Android: NOT here. ~/.zshenv handles it for every zsh (login,
+    # interactive, scripts) from one repo file — see the toolchain block below.
+    # A GUI app probing `$SHELL -lc 'command -v flutter'` never reads this.
 
     alias hm="$HOME/projects/dotfiles/scripts/hm-switch.sh"
     alias hm-remote="$HOME/projects/dotfiles/scripts/hm-switch.sh --remote"
@@ -113,13 +104,41 @@
     unset _zas
   '';
 
-  # The rest of the Flutter/Android environment for the systemd session (user
-  # services, uwsm, GUI apps). No PATH: systemd ignores PATH in environment.d
-  # files, which is why the shell fragment above sets it. Was hand-written at
-  # ~/.config/environment.d/90-android-flutter.conf (with an inert PATH line);
-  # now a switch owns it.
+  # --- Flutter / Android toolchain -----------------------------------------
+  # One repo file holds the values (config/toolchain/flutter-android.sh) and
+  # three consumers source it. The split is not cosmetic — each one covers a
+  # path the others cannot:
+  #   .zshenv       every zsh: login (GUI apps probe `$SHELL -lc`), interactive,
+  #                 and scripts. ~/.zshrc is NOT read by login shells.
+  #   uwsm/env.d    PATH for GUI apps. They inherit the compositor env, and
+  #                 systemd ignores PATH from environment.d, so this is the only
+  #                 route into the Hyprland session (uwsm's prepare-env.sh
+  #                 sources it).
+  #   environment.d non-PATH values for systemd user services, and the source
+  #                 the other two read, so a path is edited once.
+  # .zshenv is unowned on this host: home/modules/shell/zsh.nix (which would
+  # generate one) is CachyOS-only, /etc/zsh/zshenv is empty, and Omarchy only
+  # ships ~/.zshrc. On CachyOS use programs.zsh.envExtra instead — Home Manager
+  # generates ~/.zshenv there and two writers would collide.
+  home.file.".zshenv".text = ''
+    # managed by ~/projects/dotfiles (home/hosts/omarchy.nix)
+    [ -r "$HOME/projects/dotfiles/config/toolchain/flutter-android.sh" ] &&
+      . "$HOME/projects/dotfiles/config/toolchain/flutter-android.sh"
+  '';
+
+  xdg.configFile."uwsm/env.d/50-flutter-android.sh".text = ''
+    # managed by ~/projects/dotfiles (home/hosts/omarchy.nix)
+    # uwsm runs `sh -n` and skips a fragment that fails; keep this POSIX.
+    [ -r "$HOME/projects/dotfiles/config/toolchain/flutter-android.sh" ] &&
+      . "$HOME/projects/dotfiles/config/toolchain/flutter-android.sh"
+  '';
+
+  # No PATH here: systemd ignores PATH in environment.d (verified twice — an
+  # unrelated var from the same file lands, PATH does not). The two consumers
+  # above prepend it. Values, not $HOME, because environment.d has no shell.
   xdg.configFile."environment.d/90-android-flutter.conf".text = ''
-    # Android SDK + Flutter toolchain (user-space install)
+    # Android SDK + Flutter toolchain (user-space install). Read by
+    # config/toolchain/flutter-android.sh, which every consumer sources.
     JAVA_HOME=/home/yohanes/.local/opt/jdk-21
     ANDROID_HOME=/home/yohanes/Android/Sdk
     ANDROID_SDK_ROOT=/home/yohanes/Android/Sdk

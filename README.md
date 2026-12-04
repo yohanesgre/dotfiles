@@ -37,9 +37,13 @@ Prereqs: Nix 2.35+ with flakes (`experimental-features = nix-command flakes`), `
 Omarchy (Arch + Hyprland) keeps ownership of packages, nvim, fastfetch and the
 terminal. The login shell is zsh from `omarchy-zsh`; the host owns `~/.zshrc`
 and only sources a dotfiles fragment for what Omarchy does not ship
-(zsh-autosuggestions, `HIST_FCNTL_LOCK`, `zed`, nix Tab completion, the
-Flutter/Android toolchain). The `omarchy` host imports only
-the shared base (no `home/profiles/cachyos.nix`):
+(zsh-autosuggestions, `HIST_FCNTL_LOCK`, `zed`, nix Tab completion). The
+Flutter/Android environment is NOT in that fragment — it lives in
+`config/toolchain/flutter-android.sh`, sourced from `~/.zshenv` (every zsh,
+including the `$SHELL -lc` probe GUI apps use), `~/.config/uwsm/env.d`
+(PATH for the Hyprland session) and `environment.d` (non-PATH for systemd
+services). The `omarchy` host imports only the shared base (no
+`home/profiles/cachyos.nix`):
 
 ```bash
 git clone https://github.com/yohanesgre/dotfiles.git ~/projects/dotfiles
@@ -54,6 +58,31 @@ sudo pacman -S zsh omarchy-zsh && omarchy-setup-zsh
 chsh -s /usr/bin/zsh                 # or `omarchy-setup-zsh` then relogin
 git clone git@github.com:yohanesgre/ringle.git ~/projects/ringle && (cd ~/projects/ringle && bun install)
 ```
+
+Flutter/Android toolchain (user-space, ~14 GB, mutable — deliberately not
+declared in Nix; `sdkmanager`/`avdmanager` must be able to write):
+
+```bash
+# JDK: tarball, not pacman — JAVA_HOME stays the single switch. Flutter prefers
+# a configured jdk-dir, then Android Studio's JBR, then JAVA_HOME, so pointing
+# JAVA_HOME at ~/android-studio/jbr later needs no config change.
+mkdir -p ~/.local/opt && tar -xzf jdk-21*.tar.gz -C ~/.local/opt
+
+# Android SDK + cmdline-tools into ~/Android/Sdk, accept licenses:
+~/Android/Sdk/cmdline-tools/latest/bin/sdkmanager --licenses
+
+# fvm (+ the global SDK that puts flutter/dart on PATH via ~/fvm/default/bin)
+curl -fsSL https://fvm.app/install.sh | bash
+fvm global 3.32.0
+
+# Google's Android CLI (optional; `android sdk install|list|update` without
+# Android Studio). Installed by the upstream activation, `android update` refreshes.
+```
+
+No `flutter config --jdk-dir/--android-sdk`: those would outrank the
+environment and become an invisible second source of truth. With
+`~/.config/flutter/settings` absent, env is the only answer — and every
+consumer reads the same file.
 
 `.env.toml` keys are imported into the current systemd user manager and, since
 2026-11-26, persisted to `~/.config/environment.d/90-dotfiles-env.conf` (0600)
@@ -80,7 +109,7 @@ home/profiles/cachyos.nix   # CachyOS layer: pacman, zsh, ghostty, fastfetch, ne
 home/hosts/cachyos.nix      # CachyOS host: imports the profile
 home/hosts/omarchy.nix      # Omarchy host: shared base only, no CachyOS profile
 home/modules/pacman/        # declarative pacman + AUR list, synced every switch (CachyOS profile)
-home/modules/upstream/      # bun / codegraph / rtk / engram / herdr / terminal-browser / omp / dsh / jev-mcp / cf installers
+home/modules/upstream/      # bun / codegraph / rtk / engram / herdr / terminal-browser / android CLI / omp / dsh / jev-mcp / cf installers
 home/modules/manual/        # manual activation hook (no-op; installers live in upstream/)
 home/modules/               # shared: env, mcp, opencode, codex, omp, dsh, claude, ringle, herdr, nix, skills
                             # CachyOS profile: pacman, shell (zsh), terminal (ghostty), fastfetch, neovim
@@ -89,6 +118,7 @@ home/modules/               # shared: env, mcp, opencode, codex, omp, dsh, claud
                             # ringle/ = ringle CLI wrapper + 5-min read-only vault pull timer
                             # nix/ = weekly auto garbage collection (systemd user timer + sudo)
 config/                     # raw configs symlinked via xdg.configFile (omp + some opencode files: copied, see modules)
+config/toolchain/           # flutter-android.sh: the one Flutter/Android env file (POSIX sh, three consumers)
 config/agents/RULES.md      # global agent rules shared by Claude Code, omp, opencode, codex, dsh
 config/skills/              # committed skills only: local-authored + wired upstream exceptions
 config/skills/sources.json  # externalized skill sources (per-project install manifest)

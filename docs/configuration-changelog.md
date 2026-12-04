@@ -56,6 +56,54 @@ User: "pake jev-mcp aja dan cek skills, kalau ada yg masih pakai omp-jev benerin
 Verified: live `jev_noul` from an omp session (`status: ok`, model
 `jev-1.14.0`); `omp mcp list` = 12 `jev_*` tools; zero extension-load errors.
 
+## 2026-12-05 — Flutter/Android environment owned by the repo
+
+Elevarm Flutter Manager is dropping its Linux toolchain bootstrap, so the env it
+needs now comes from here. Four consumers, four different files — that is why
+the old single `.zshrc` block only ever reached one of them.
+
+- `config/toolchain/flutter-android.sh` (new): the only place the values live.
+  POSIX sh (uwsm runs `sh -n` and silently skips a failing fragment), no output,
+  PATH entries only prepended when the directory exists and not already present,
+  so re-sourcing is a no-op and a half-installed toolchain never injects a dead
+  path. Reads non-PATH values from `environment.d/90-android-flutter.conf`, which
+  therefore stays the editable file.
+- `home/hosts/omarchy.nix`: `~/.zshenv` sources it (every zsh — interactive,
+  login and scripts; a GUI app probing `$SHELL -lc 'command -v flutter'` never
+  reads `~/.zshrc`), `~/.config/uwsm/env.d/50-flutter-android.sh` sources it for
+  the Hyprland session's PATH, and the fragment's inline Flutter block is gone.
+  `.zshenv` is unowned on this host: `home/modules/shell/zsh.nix` is
+  CachyOS-only, `/etc/zsh/zshenv` is empty, and Omarchy ships only `~/.zshrc`.
+  CachyOS keeps its Home-Manager-generated `.zshenv` (verified: ours is absent
+  from that host's store output); parity there would use `programs.zsh.envExtra`.
+- `home/modules/upstream/default.nix`: Google's Android CLI (`android`,
+  open beta) from its official installer into `~/.local/bin`; `android update`
+  self-updates. It is NOT the SDK cmdline-tools — `flutter doctor` never
+  mentions it, and it manages the same SDK via `android sdk install|list|update`
+  without Android Studio.
+
+Why `environment.d` did not work on its own (measured on this machine):
+systemd ignores `PATH` from those files — a throwaway `PATH=/tmp/envdprobe` plus
+`ENVDPROBE=yes` in the same file landed the unrelated var and dropped PATH. GUI
+apps also start as `systemd-run --scope` children of the compositor, which
+inherits the compositor env rather than the manager env. `uwsm/env.d` is the
+only route into that session.
+
+Verified after the switch: `sh -n` clean on all three installed files, the
+uwsm loader (`/usr/lib/uwsm/prepare-env.sh`) yields the expected PATH order,
+`zsh -lc` and `zsh -ic` both resolve flutter/java/adb/sdkmanager/android,
+`flutter doctor` reports Flutter + Android toolchain + Chrome + Linux all
+green with no `flutter config`, and `android sdk list` sees the existing
+packages.
+
+Deliberately NOT configured: `flutter config --android-sdk/--jdk-dir`. Flutter
+prefers its own config over the environment (`android/java.dart:233`,
+`android_sdk.dart:83`), so it would become a second, invisible source of truth.
+Also left alone: the JDK stays a tarball in `~/.local/opt` (`JAVA_HOME` is the
+switch; Android Studio's JBR will outrank it automatically once installed), and
+`ANDROID_AVD_HOME` stays at `~/.config/.android/avd` — moving it to the default
+`~/.android/avd` would rewrite absolute paths inside two AVD files.
+
 ## 2026-12-04 — Omarchy zsh parity, codex MCP on mise, docs drift
 
 Audit of `yohanes@omarchy` against the CachyOS layer after the user reported
