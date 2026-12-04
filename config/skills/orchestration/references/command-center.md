@@ -48,8 +48,7 @@ canonical checkout. Preserved real skill directories are never overwritten.
 for isolated testing or approved activation, never an LLM request field.
 Otherwise bindings use `~/.agents/skills/orchestration/runtime`. Managed child launches
 set `WORK_PLANS_H2H_ROLE=coordinator`; that role cannot invoke center operations.
-Managed OMP coordinators also withhold the external `opencode_peer` helper;
-ordinary sessions retain it. Lanes still require discovered native subagents.
+Lanes still require discovered native subagents.
 This capability guard is not an OS execution or filesystem sandbox.
 
 ## Before creating a center

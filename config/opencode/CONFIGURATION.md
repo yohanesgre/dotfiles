@@ -227,10 +227,6 @@ Tool Calling V2 (built-in tool list; delegation via `subagent`; MCP/plugin/brows
 
 `config/opencode/plugins/gh.ts` registers six read-only tools (direct tools, not Code Mode) wrapping the authenticated `gh` CLI v2.101.0 (account `yohanesgre`): `gh_search_code`, `gh_search_repos`, `gh_search_issues`, `gh_repo`, `gh_file` (raw file at a ref/tag), `gh_api` (read-only GET). Implementation: `execFile("gh", args)` with fixed read-only subcommands, validated arguments (repo `owner/repo`, ref, `/`-prefixed API path, limit clamped 1..30, query ≤500 chars), a 20 s timeout, and a 40 KB output cap; failures return `ERROR: …` instead of throwing. The `researcher` agent carries `- action: gh, resource: "*", effect: allow` (the tool's `options.permission = "gh"`). Deployed by `home/modules/opencode/default.nix` (`opencodeSyncGhPlugin`, store-sourced copy — worktree-safe). Purpose: replace GitHub HTML scraping (5–20 s + 5 MiB webfetch cap) with ~1 s authenticated `gh` JSON.
 
-## Peer server (`opencode-peer-serve`)
-
-omp's `opencode_peer` extension sends its `opencode run` calls to a separate loopback server, `opencode-peer-serve.service` (`opencode serve --hostname 127.0.0.1 --port 49375`), not to the shared background service. Its `OPENCODE_CONFIG` is `~/.config/opencode/peer-config.json`, generated from `peerSubagentPins` in `home/modules/opencode/default.nix`: it overrides only the agent model pins with free-tier models (`opencode/glm-5.3-flash-free` for architect/reviewer/designer, `opencode/deepseek-v4.1-flash-free` for the rest). The user's own harness and herdr panes keep the `opencode.jsonc` pins. `opencodePeerServeReload` restarts the unit on every switch so pin edits take effect.
-
 ## MCP Servers (9)
 
 | Server | Type | Purpose |

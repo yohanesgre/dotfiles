@@ -145,6 +145,12 @@ in
               fi
             done
           fi
+          # opencode-peer was removed 2026-12-04. This sync never prunes, so drop the
+          # retired extension and skill from hosts that still have them. The systemd
+          # peer server was removed too; stop it once with
+          # `systemctl --user disable --now opencode-peer-serve`.
+          $DRY_RUN_CMD rm -f "$DST/extensions/opencode-peer.ts"
+          $DRY_RUN_CMD rm -rf "$DST/skills/opencode-peer"
         fi
       '';
 

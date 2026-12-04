@@ -4,6 +4,26 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-12-04 — omp `opencode_peer` removed
+
+The OpenCode peer delegation path is gone from every host.
+
+- `config/omp/extensions/opencode-peer.ts` and
+  `config/omp/skills/opencode-peer/` deleted, so omp no longer registers the
+  `opencode_peer` tool or advertises its skill.
+- `home/modules/opencode/default.nix`: `peerSubagentPins`,
+  `peerConfigContent`, `peerPassword`, `~/.config/opencode/peer-config.json`,
+  the `opencode-peer-serve` unit and `opencodePeerServeReload` removed. That
+  server existed only to serve peer runs.
+- `home/modules/omp/default.nix`: the config sync never pruned, so it now
+  deletes the retired extension and skill from hosts that already have them.
+- `config/opencode/CONFIGURATION.md` lost the peer server section;
+  `config/skills/orchestration/references/command-center.md` lost the
+  `opencode_peer` withholding note.
+- Migration: home-manager does not stop a service whose unit it removed. Run
+  `systemctl --user disable --now opencode-peer-serve` once on each host that
+  had it (it stays running across the switch otherwise).
+
 ## 2026-12-04 — server split: server modules, keys and docs removed
 
 The machine's server role moved to a separate private repo built on this
