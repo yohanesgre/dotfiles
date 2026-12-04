@@ -20,6 +20,10 @@
   # - jev-mcp: TypeSafe Jev MCP server, @jkudish/jev-mcp (opencode/codex/omp; bin in ~/.bun/bin).
   # - engram: Gentleman-Programming/engram — persistent memory for AI coding
   #   agents (Go single binary; checksum-verified tarball -> ~/.local/bin).
+  # - terminal-browser: zenbu-labs/terminal-browser — Chromium drawn into a
+  #   kitty-graphics terminal (bundled Electron under ~/.local/share); official
+  #   installer, installed only when missing and updated by hand
+  #   (`terminal-browser upgrade`).
   # Stable CLI (git/curl/jq/rg/fd/fzf/bat/eza/zoxide/nodejs/go/neovim/fastfetch)
   # comes from pacman/CachyOS since 2026-09-07 — see home/modules/pacman
   # (no nixpkgs packages in the profile).
@@ -130,6 +134,22 @@
     else
       info "installing herdr (herdrdev)..."
       curl -fsSL https://herdr.dev/install.sh | HERDR_INSTALL_DIR="$HOME/.local/bin" sh 2>&1 || warn "herdr install failed (continuing)"
+    fi
+
+    # terminal-browser: zenbu-labs/terminal-browser — a real Chromium (bundled
+    # Electron, ~330 MB under ~/.local/share/terminal-browser) drawn into any
+    # kitty-graphics terminal, with an agent-browser compatible CLI
+    # (`terminal-browser action`). Official installer pins the release tarball
+    # by SHA256 and writes the ~/.local/bin wrapper; its `setup` step installs
+    # the agent skill and enables kitty graphics in herdr's config. Installed
+    # only when missing, never auto-updated: the install is heavy and its
+    # daemon serves live browser panes, so update by hand with
+    # `terminal-browser upgrade`.
+    if is_upstream terminal-browser; then
+      info "terminal-browser present (not auto-updated)"
+    else
+      info "installing terminal-browser (zenbu-labs)..."
+      curl -fsSL https://terminal-browser.sh/install | bash 2>&1 || warn "terminal-browser install failed (continuing)"
     fi
 
     # omp: oh-my-pi — bun global install (bin: omp). Config is declarative

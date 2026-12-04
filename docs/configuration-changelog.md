@@ -4,6 +4,28 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-12-05 — terminal-browser added to the shared upstream installers
+
+User: "oke deh install di semua profile nix"
+
+- `home/modules/upstream/default.nix` gains a terminal-browser block in the
+  shared `home.activation.upstreamInstall`, imported by `home/common.nix`, so
+  every host (`yohanes@cachyos`, `yohanes@omarchy`) gets it: an existing
+  `~/.local/bin/terminal-browser` reports "present (not auto-updated)",
+  otherwise the official installer
+  (`curl -fsSL https://terminal-browser.sh/install | bash`, SHA256-pinned
+  tarball) runs with `|| warn` so an offline switch never fails.
+- Install-only is deliberate (bend precedent): the app is ~330 MB under
+  `~/.local/share/terminal-browser`, its daemon serves live browser panes, and
+  the installer's `setup` step (agent skill + kitty graphics in herdr's config)
+  should not re-run on every switch. Manual updates: `terminal-browser upgrade`.
+- README's upstream list and the module header record the tool.
+
+Verified: `nix build --no-link` rc 0 for both hosts; the generated cachyos
+activation script contains the "terminal-browser present/installing" branch;
+the manual install is already v0.16.7, so the first switch takes the present
+branch without downloading.
+
 ## 2026-12-04 — omp jev is `jev-mcp` only; dead `omp-jev` plugin removed, skill refs fixed
 
 User: "pake jev-mcp aja dan cek skills, kalau ada yg masih pakai omp-jev benerin"

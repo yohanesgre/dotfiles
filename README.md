@@ -77,7 +77,7 @@ home/profiles/cachyos.nix   # CachyOS layer: pacman, zsh, ghostty, fastfetch, ne
 home/hosts/cachyos.nix      # CachyOS host: imports the profile
 home/hosts/omarchy.nix      # Omarchy host: shared base only, no CachyOS profile
 home/modules/pacman/        # declarative pacman + AUR list, synced every switch (CachyOS profile)
-home/modules/upstream/      # bun / codegraph / rtk / engram / herdr / omp / dsh / jev-mcp / cf installers
+home/modules/upstream/      # bun / codegraph / rtk / engram / herdr / terminal-browser / omp / dsh / jev-mcp / cf installers
 home/modules/manual/        # manual activation hook (no-op; installers live in upstream/)
 home/modules/               # shared: env, mcp, opencode, codex, omp, dsh, claude, ringle, herdr, nix, skills
                             # CachyOS profile: pacman, shell (zsh), terminal (ghostty), fastfetch, neovim
