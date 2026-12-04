@@ -31,7 +31,9 @@
   # Omarchy owns ~/.zshrc (omarchy-zsh, starship). Keep the dotfiles additions
   # in a fragment and source it from the bottom of ~/.zshrc, so Omarchy defaults
   # stay authoritative and only the missing bits are added: PATH priority
-  # (nix/upstream before pacman) and the hm-* shortcuts.
+  # (nix/upstream before pacman), the hm-* shortcuts, and the pieces CachyOS
+  # gets from home/modules/shell/zsh.nix but omarchy-zsh does not ship
+  # (zsh-autosuggestions, HIST_FCNTL_LOCK, the `zed` alias).
   home.file.".config/dotfiles/shell.zsh".text = ''
     # managed by ~/projects/dotfiles (home/hosts/omarchy.nix)
     typeset -U path PATH
@@ -50,6 +52,50 @@
     alias hm-check="nix flake check --no-build"
     alias hm-fmt="nix fmt"
     alias hm-validate="bash $HOME/projects/dotfiles/scripts/validate.sh"
+
+    # --- parity with the CachyOS host (home/modules/shell/zsh.nix) ---
+    # Arch's `zed` package ships the CLI as `zeditor` (config/zsh/extra.zsh
+    # makes the same alias on CachyOS).
+    command -v zeditor >/dev/null 2>&1 && alias zed='zeditor'
+
+    # omarchy-zsh turns on SHARE_HISTORY without HIST_FCNTL_LOCK, so two
+    # terminals appending at once can corrupt ~/.zsh_history. home-manager's
+    # zsh module sets the lock on CachyOS; nothing here does.
+    setopt HIST_FCNTL_LOCK
+
+    # zsh-autosuggestions (pacman: zsh-autosuggestions, installed by the
+    # omarchyZshAutosuggestions activation below). Sourced after the
+    # zsh-syntax-highlighting that omarchy-zsh's zoptions loads last: both
+    # re-wrap the ZLE widgets on each precmd, so they coexist (grey suggestion,
+    # syntax colors intact) — the same order home-manager uses on CachyOS.
+    for _zas in \
+      /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh \
+      /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh; do
+      if [[ -r $_zas ]]; then
+        source $_zas
+        ZSH_AUTOSUGGEST_STRATEGY=(history)
+        ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=8'
+        break
+      fi
+    done
+    unset _zas
+  '';
+
+  # zsh-autosuggestions is not an omarchy-zsh dependency, so nothing sources
+  # it on a fresh Omarchy install. Idempotent; a failure warns instead of
+  # aborting the shared `set -eu` activation script. sudo -n first (no prompt
+  # possible inside an activation), then pkexec for the GUI password dialog.
+  home.activation.omarchyZshAutosuggestions = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    if command -v pacman >/dev/null 2>&1 && ! pacman -Qq zsh-autosuggestions >/dev/null 2>&1; then
+      echo "omarchy: installing zsh-autosuggestions"
+      if sudo -n pacman -S --needed --noconfirm zsh-autosuggestions 2>&1; then
+        echo "  ✓ installed via sudo -n"
+      elif command -v pkexec >/dev/null 2>&1 && pkexec pacman -S --needed --noconfirm zsh-autosuggestions 2>&1; then
+        echo "  ✓ installed via pkexec"
+      else
+        echo "omarchy: zsh-autosuggestions install failed — run: sudo pacman -S zsh-autosuggestions" >&2
+      fi
+    fi
   '';
 
   # Idempotent: one exact line, appended once after omarchy-setup-zsh wrote

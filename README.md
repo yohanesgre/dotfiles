@@ -13,7 +13,7 @@ nix run github:nix-community/home-manager -- switch --flake github:yohanesgre/do
 # hosts: cachyos | omarchy
 ```
 
-`omarchy` is for a machine installed from the Omarchy ISO (Arch + Hyprland). It applies the shared base only and leaves packages, the login shell (bash), nvim, fastfetch and the terminal to Omarchy; see `home/hosts/omarchy.nix` for prerequisites and the files both sides still touch. `scripts/hm-switch.sh` picks it automatically when `/usr/share/omarchy` or `~/.local/share/omarchy` exists. The `hm*` shortcuts below are zsh aliases, so on Omarchy run `scripts/hm-switch.sh` directly or add them to `~/.bashrc`.
+`omarchy` is for a machine installed from the Omarchy ISO (Arch + Hyprland). It applies the shared base only and leaves packages, the login shell (`omarchy-zsh`, then `chsh` to it), nvim, fastfetch and the terminal to Omarchy; see `home/hosts/omarchy.nix` for prerequisites and the files both sides still touch. `scripts/hm-switch.sh` picks it automatically when `/usr/share/omarchy` or `~/.local/share/omarchy` exists. The `hm*` shortcuts live in `~/.config/dotfiles/shell.zsh`, which the host appends to the bottom of Omarchy's `~/.zshrc`.
 
 With clone (dev):
 
@@ -34,9 +34,11 @@ Prereqs: Nix 2.35+ with flakes (`experimental-features = nix-command flakes`), `
 
 ### Omarchy
 
-Omarchy (Arch + Hyprland) keeps ownership of packages, the login shell, nvim,
-fastfetch and the terminal. The `omarchy` host imports only the shared base
-(no `home/profiles/cachyos.nix`):
+Omarchy (Arch + Hyprland) keeps ownership of packages, nvim, fastfetch and the
+terminal. The login shell is zsh from `omarchy-zsh`; the host owns `~/.zshrc`
+and only sources a dotfiles fragment for what Omarchy does not ship
+(zsh-autosuggestions, `HIST_FCNTL_LOCK`, `zed`). The `omarchy` host imports only
+the shared base (no `home/profiles/cachyos.nix`):
 
 ```bash
 git clone https://github.com/yohanesgre/dotfiles.git ~/projects/dotfiles
@@ -99,6 +101,7 @@ on this flake's `homeManagerModules` and `lib.mkHome`.
 
 ## Package boundary
 
+- **Omarchy host** — Omarchy owns packages (`omarchy update`), nvim, fastfetch, ghostty and `~/.zshrc`; `home/profiles/cachyos.nix` is not imported there. It also ships several AI CLIs as mise tools (`claude`, `codex`, `opencode`, `oh-my-pi`) that shadow the upstream/bun copies in `PATH` (`~/.local/share/mise/command-wrappers/bin` sits before `~/.nix-profile/bin` and `~/.bun/bin`). Configs are shared either way (same `~/.claude.json`, `~/.config/opencode`, `~/.omp`), but the binaries are not: the dotfiles installs still run and update on every switch.
 - **Nix** — declarative config only (dotfiles, symlinks, activation scripts). No nixpkgs CLI packages (policy 2026-09-07). `home.packages` exceptions: `meslo-lgs-nf` (ghostty), `stdenv.cc.cc.lib` (opencode sharp), and the `jev-mcp-keyfile` wrapper script.
 - **pacman/CachyOS** — stable CLI (git/curl/jq/ripgrep/fd/fzf/bat/eza/zoxide/nodejs/npm/go/neovim/fastfetch/zsh/p10k), declared in `home/modules/pacman` and installed if missing each switch. GUI/GPU/DE/browsers/gaming also come from pacman (avoids nixGL mismatch) but are installed by hand, not declared. Not used on the Omarchy host, where Omarchy owns packages.
 - **AUR (prebuilt)** — `ghostty-nightly-bin` and `ladybird-bin`: the repos ship `ghostty` 1.3.1 while upstream master is ahead (1.4.0 tagged 2026-10-27, no official Linux binaries; `ghostty-git` does not build with zig 0.17), and Ladybird has no repo package at all (only an AUR source build through vcpkg). Same pacman activation installs them via `yay`/`paru` — only when missing, never rebuilt on a switch — after removing the repo trio `ghostty`/`-shell-integration`/`-terminfo`; updates ride `yay -Syu`.
@@ -107,7 +110,7 @@ on this flake's `homeManagerModules` and `lib.mkHome`.
 
 ## Secrets
 
-`.env.toml` (gitignored, mode 0600) is loaded by `home/modules/env` into the systemd user environment and sourced by zsh (`config/zsh/extra.zsh`); bash on Omarchy does not source it. Never commit secrets. Enable the tracked pre-commit guard once per clone:
+`.env.toml` (gitignored, mode 0600) is loaded by `home/modules/env` into the systemd user environment and, since 2026-11-26, persisted to `~/.config/environment.d/90-dotfiles-env.conf` (0600) so user services and the uwsm session get the keys without a shell. CachyOS additionally sources it from zsh (`config/zsh/extra.zsh`); the Omarchy fragment relies on the session environment. Never commit secrets. Enable the tracked pre-commit guard once per clone:
 
 ```bash
 git config core.hooksPath .githooks

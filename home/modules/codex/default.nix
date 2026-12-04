@@ -7,8 +7,22 @@
 
   home.activation.codexMcpServers = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     set -u
-    CODEX_BIN="$HOME/.local/bin/codex"
-    [ -x "$CODEX_BIN" ] || CODEX_BIN="$(command -v codex 2>/dev/null || true)"
+    # codex is not a dotfiles install: the host decides where it lands (upstream
+    # installer -> ~/.local/bin; Omarchy ships it as a mise tool). The activation
+    # PATH is nix-store-only, so check the known install roots before PATH —
+    # otherwise this step silently skips MCP registration on Omarchy.
+    CODEX_BIN=""
+    for _cand in \
+      "$HOME/.local/bin/codex" \
+      "$HOME/.local/share/mise/installs/codex/latest/bin/codex" \
+      "$HOME/.local/share/mise/shims/codex"; do
+      if [ -x "$_cand" ]; then
+        CODEX_BIN="$_cand"
+        break
+      fi
+    done
+    unset _cand
+    [ -n "$CODEX_BIN" ] || CODEX_BIN="$(command -v codex 2>/dev/null || true)"
     # No `exit`: activation snippets share one script, so exiting would end
     # the whole switch, not just this step.
     if [ -z "$CODEX_BIN" ] || [ ! -x "$CODEX_BIN" ]; then

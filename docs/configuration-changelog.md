@@ -56,6 +56,37 @@ User: "pake jev-mcp aja dan cek skills, kalau ada yg masih pakai omp-jev benerin
 Verified: live `jev_noul` from an omp session (`status: ok`, model
 `jev-1.14.0`); `omp mcp list` = 12 `jev_*` tools; zero extension-load errors.
 
+## 2026-12-04 — Omarchy zsh parity, codex MCP on mise, docs drift
+
+Audit of `yohanes@omarchy` against the CachyOS layer after the user reported
+missing autosuggestions/history behaviour.
+
+- `home/hosts/omarchy.nix` fragment: sources `zsh-autosuggestions`
+  (pacman package, installed by a new idempotent `omarchyZshAutosuggestions`
+  activation; `sudo -n`, then `pkexec`), sets `HIST_FCNTL_LOCK`
+  (`SHARE_HISTORY` was on without it) and adds the `zed -> zeditor` alias.
+  `extract` was considered and dropped: GNU `tar -xf` already sniffs the
+  compression and `bsdtar` covers zip/7z/rar, so it buys nothing here.
+  The plugin is sourced after `zoptions`, i.e. after zsh-syntax-highlighting;
+  both re-wrap the ZLE widgets on precmd, and the live shell renders the grey
+  suggestion with syntax colors intact.
+- `home/modules/codex/default.nix`: `codexMcpServers` resolved the binary from
+  `~/.local/bin/codex` or `$PATH` only. On Omarchy codex is a mise tool
+  (`~/.local/share/mise/installs/codex/latest/bin/codex`) and the activation
+  PATH is nix-store-only, so the step printed "binary missing" and skipped
+  every MCP registration. It now probes `~/.local/bin`, the mise install dir
+  and the mise shims first. Verified: `~/.codex/config.toml` gained
+  `codegraph` + `jev-mcp`, `codex mcp list` shows both enabled.
+- README: the Omarchy host has not shipped bash since 2026-11-26; it documents
+  the zsh/omarchy-zsh login shell, the fragment shortcuts, the mise-vs-upstream
+  binary shadowing on that host, and that `.env.toml` reaches users through
+  `environment.d` rather than the shell.
+
+Gaps left deliberately (Omarchy owns these layers): ghostty config, fastfetch
+config, `~/.config/nvim` (LazyVim, diverged from `config/nvim`), starship
+(Omarchy default, unmodified), and the Android/Flutter env block Omarchy's
+`~/.zshrc` carries by hand (also already in `environment.d`).
+
 ## 2026-12-04 — omp `opencode_peer` removed
 
 The OpenCode peer delegation path is gone from every host.
