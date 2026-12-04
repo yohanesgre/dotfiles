@@ -174,5 +174,7 @@ in
   # judgments from jev-mcp, the 12 tools above over the shared key path, and
   # omp-maestro's router does load but classifies and re-routes every prompt
   # by default with no persisted off switch, so it is not installed either.
-  # Revisit when an omp-19-compatible jev extension ships.
+  # Revisit when an omp-19-compatible jev extension ships. A stray user-scope
+  # install (0.1.1, 2026-11-26) was removed 2026-12-04; nothing here manages
+  # ~/.omp/plugins, so nothing reinstalls it.
 }

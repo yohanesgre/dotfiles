@@ -454,25 +454,26 @@ judge the tracking artifacts at both ends of a plan. Advisory only:
 `plan-check.sh` and the artifact rules above stay authoritative, and a jev
 verdict never opens, blocks, or closes a plan.
 
-- **Open (before work starts).** `jev_triage` on `plan.md` (pass it as a
-  `path` item — read server-side, never into context) with checks:
-  `scope_bounded` (In and Out both concrete), `acceptance_verifiable`
-  (every criterion names a runnable verify command), `no_placeholders` (no
-  TBD/TODO/empty sections). For explicitly orchestrated plans also check
-  `graph_valid` (dependency-ordered waves, one owner per node, no shared-file
-  collision), `crumb_disjoint`, and `acceptance_coverage` against gate rows.
-  Fix artifact issues before work starts; do not confuse the implementation
+- **Open (before work starts).** `jev_verify` on `plan.md` (paste the text —
+  the server reads no files) with one claim per check: `scope_bounded` (In
+  and Out both concrete), `acceptance_verifiable` (every criterion names a
+  runnable verify command), `no_placeholders` (no TBD/TODO/empty sections).
+  For explicitly orchestrated plans also check `graph_valid`
+  (dependency-ordered waves, one owner per node, no shared-file collision),
+  `crumb_disjoint`, and `acceptance_coverage` against gate rows. Fix
+  artifact issues before work starts; do not confuse the implementation
   graph with a dispatch graph or invent an orchestration execution gate.
-- **Close (before flipping DONE/FAILED).** `jev_check` on a small assembled
+- **Close (before flipping DONE/FAILED).** `jev_verify` on a small assembled
   state — the frozen acceptance list from `plan.md` plus `report.md` and
-  `status.md`: "does every frozen criterion have matching evidence in the
-  report, and do the artifacts agree?" `no`/`uncertain` → fix the artifact
-  before the flip.
+  `status.md`: one claim per frozen criterion ("criterion X has matching
+  evidence in the report") plus "the artifacts agree". A contradicted or
+  unsupported claim → fix the artifact before the flip.
 
-Failure mode: jev unreachable, errors, outside its allowed file root, or
-`abstain` → skip; fall back to `plan-check.sh` + the rules above. Never a gate.
-The external tracking root may sit outside that file root: send bounded artifact
-text or skip the advisory pass, never copy tracking into the repository.
+Failure mode: jev unreachable, errors, or `abstain` → skip; fall back to
+`plan-check.sh` + the rules above. Never a gate. The server is text-only and
+reads no files: paste bounded artifact text; when an artifact cannot be
+bounded deliberately, skip the advisory pass, never copy tracking into the
+repository.
 
 ## Non-scope
 

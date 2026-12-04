@@ -56,9 +56,9 @@ Never present a suspicion as fact, and don't pad the list — a few real bugs be
 
 `jev-mcp_*` is available in Code Mode (`execute`). Use it as a cheap second opinion — it sharpens judgment, it never replaces evidence.
 
-- **Findings pressure test — required before the report when the report will carry a SEV or MED, and for every `standard`/`deep` review with any finding:** one `jev_ask` over the issue list. State is the issues — severity, `file:line`, one-line problem, and a short quote of the code that proves it (not whole functions). Questions: one check per finding ("is the cited code path sufficient to make this defect real, or is it a style preference?") plus one verdict check ("with these severities, is APPROVE / APPROVE WITH NITS / REQUEST CHANGES correctly calibrated?"). Where jev disagrees, re-read the code and let the code decide; never cite jev as evidence. No findings → no call.
+- **Findings pressure test — required before the report when the report will carry a SEV or MED, and for every `standard`/`deep` review with any finding:** one `jev_verify` over the issue list, each finding as a claim ("the cited code path makes this defect real") with its `file:line` and short code quote as evidence — not whole functions — plus one `jev_noul` on "with these severities, APPROVE / APPROVE WITH NITS / REQUEST CHANGES is correctly calibrated". Where jev disagrees, re-read the code and let the code decide; never cite jev as evidence. No findings → no call.
 
-Keep it to one routing call and one findings call. Jev is fast, not free — `quick` reviews carrying only NITs skip the findings call.
+Keep it to one routing call plus the findings calls. Jev is fast, not free — `quick` reviews carrying only NITs skip the findings call.
 
 ## Scope
 

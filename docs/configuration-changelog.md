@@ -4,6 +4,36 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-12-04 — omp jev is `jev-mcp` only; dead `omp-jev` plugin removed, skill refs fixed
+
+User: "pake jev-mcp aja dan cek skills, kalau ada yg masih pakai omp-jev benerin"
+
+- `omp-jev` 0.1.1 (its only release) cannot load on omp 19: it builds on
+  pi-tui's pre-19 `Component/Box`, replaced by the UiNode tree, so every
+  `omp` start printed `Failed to load extension ... Export named 'Box' not
+  found`. omp never had builtin `jev_*` tools; judgments come from the
+  `jev-mcp` MCP server (12 tools, `@jkudish/jev-mcp` 0.15.0 through the
+  `jev-mcp-keyfile` wrapper), which is enabled and working.
+- Live drift removed: `~/.omp/plugins` still carried a user-scope `omp-jev`
+  install from 2026-11-26 even though `home/modules/omp/default.nix` already
+  documents "No jev *plugin* for omp". `omp plugin uninstall omp-jev` leaves
+  `omp plugin list` empty, `omp models find glm` prints no extension error,
+  and `omp mcp list` still lists `jev-mcp` with 12 tools.
+- Skills still speaking the retired 6-tool question pack (`jev_check`,
+  `jev_ask`, `jev_triage`, `jev_score`, `jev_models` — unscoped
+  `rashedInt32/jev-mcp`) now use the 12-tool set:
+  `orchestration/references/jev-layer.md` (gate → `jev_noul`, wave triage →
+  `jev_classify` + `jev_verify`, review pre-filter → `jev_verify`, pre-merge
+  → `jev_gate`), `reviewer` (findings → `jev_verify` + `jev_noul`), and
+  `work-plans` (open/close → `jev_verify`). The text-only server has no
+  `path` items or server-side reads, so the guidance pastes bounded text.
+- `.env.toml.example` no longer claims `omp-jev` for omp (all three harnesses
+  use `jev-mcp` via the wrapper), and `config/skills/sources.json` records the
+  real omp registration (`jev-mcp-keyfile`, not `npx -y`).
+
+Verified: live `jev_noul` from an omp session (`status: ok`, model
+`jev-1.14.0`); `omp mcp list` = 12 `jev_*` tools; zero extension-load errors.
+
 ## 2026-12-04 — omp `opencode_peer` removed
 
 The OpenCode peer delegation path is gone from every host.

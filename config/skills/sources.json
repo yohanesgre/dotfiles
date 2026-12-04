@@ -302,7 +302,7 @@
       "skills": [
         "jev"
       ],
-      "notes": "TypeSafe Jev judgment-tool skill for the jev-mcp MCP server (registered for omp in config/omp/mcp.json as `npx -y @jkudish/jev-mcp`). Teaches when to call jev_verify/jev_noul/jev_gate/etc. instead of reading. Global install: `scripts/skills-sync.sh --global --source jkudish-jev-mcp` -> ~/.agents/skills/jev. Requires TYPESAFE_API_KEY (key file ~/.config/typesafe/key)."
+      "notes": "TypeSafe Jev judgment-tool skill for the jev-mcp MCP server (registered for omp in config/omp/mcp.json as the `jev-mcp-keyfile` wrapper around the bun-global `@jkudish/jev-mcp`). Teaches when to call jev_verify/jev_noul/jev_gate/etc. instead of reading. Global install: `scripts/skills-sync.sh --global --source jkudish-jev-mcp` -> ~/.agents/skills/jev. Requires TYPESAFE_API_KEY (key file ~/.config/typesafe/key)."
     },
     {
       "id": "el4cteo-blender-skills",
