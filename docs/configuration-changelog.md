@@ -4,6 +4,76 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-12-07 — Ladybird + Multica removed
+
+User: "uninstall remove ladybird dan multica".
+
+- `ladybird-bin` 2026.47.7 and `multica-bin` 0.12.1 removed with
+  `pacman -Rns` (no dependents, no new orphans). Leftover
+  `/usr/local/bin/multica` (stale 0.3.1 Go build from 2026-05-16, shadowed by
+  the newer package binary) deleted too.
+- `home/modules/pacman/default.nix` and `scripts/pacman-sync.sh`: `ladybird-bin`
+  dropped from `aurPackages`/`AUR_PKGS`; the `vicinae-bin` note stays.
+  `README.md` AUR bullet no longer names it. AUR list is now
+  `ghostty-nightly-bin` + `vicinae-bin`.
+- User data removed: `~/.config/Ladybird`, `~/.cache/Ladybird`,
+  `~/.local/share/Ladybird` (4 MB profile + 10 MB cache),
+  `~/.config/@multica` (Electron desktop data), `~/.multica` (daemon id, log,
+  config with a `mul_` token, profiles) and `~/multica_workspaces` (47 MB of
+  task workdirs). Every commit in those workdir clones was already reachable
+  from `~/ollama-cluster` (`git log --not --all` empty for all five), so no
+  unique work was lost; their `output/` dirs were empty.
+- Not touched: `~/.cloudflared/config.yml` still lists the
+  `multica.yohanesgre.com` / `api.multica.yohanesgre.com` ingress rules. That
+  tunnel id (`e7597019…`) has no credentials file here and no running
+  cloudflared serves it — the active unit uses `nas.yml` (tunnel
+  `5a5df55e…`, homestation-nas). The file is stale from the old host.
+
+Verified: `pacman -Q ladybird-bin multica-bin` -> not found; `/opt/ladybird`
+(317 MB), `/usr/bin/ladybird`, `/usr/share/applications/org.ladybird.Ladybird.desktop`,
+`/usr/local/bin/multica` and all six data dirs absent; `pacman -Qdtq` unchanged
+(`gnome-desktop haskell-generically openbsd-netcat opencv`, all pre-existing);
+`nix build` rc 0 for `yohanes@cachyos` and `yohanes@omarchy`.
+
+## 2026-12-05 — launcher: walker/elephant → vicinae (Super+Space)
+
+User: "check launcher yg skrng, kalo gak salah pake service elephant jg tuh.
+mau gw ganti dgn vicinae", then "pake keybind super + space buka vicinae".
+
+- Old state: `walker` 2.17.2 + `elephant` 2.22.1 with 8 provider packages,
+  `~/.config/walker/{config.toml,config.json}`, hand-written user units
+  `walker.service` (--gapplication-service) and `elephant.service`, a local
+  `~/.local/share/applications/net.local.walker.desktop` carrying
+  `X-KDE-GlobalAccel-CommandShortcut`, and `[services][net.local.walker.desktop]
+  _launch=Alt+Space` in `kglobalshortcutsrc`. None of it was in this repo.
+- Removed: all 10 packages (`pacman -Rns`; `wl-clipboard` and `imagemagick`
+  came in as elephant deps and had no other dependents), both units, the
+  walker config dir, `~/.cache/elephant`, and the walker desktop entry. The
+  `[services][net.local.walker.desktop]` / `[kwin] walker=` groups were deleted
+  after `kbuildsycoca6`, so the Alt+Space binding is gone with them.
+- New `home/modules/launcher/default.nix` (CachyOS profile):
+  - `xdg.dataFile."applications/vicinae.desktop"` shadows the packaged entry
+    (same content) and adds `X-KDE-GlobalAccel-CommandShortcut=true` plus
+    `X-KDE-Shortcuts=Meta+Space`. kglobalacceld then registers `_launch` with
+    Meta+Space as the default, so a fresh switch binds Super+Space without
+    writing `kglobalshortcutsrc`; a later rebind in the KCM still wins. Exec is
+    `vicinae toggle` (the package's `vicinae server --replace` would start a
+    second server instead of toggling).
+  - `home.activation.vicinaeService` enables the packaged
+    `/usr/lib/systemd/user/vicinae.service` (no own unit, so the package's
+    `--replace` ExecStart and its upgrade hook stay authoritative), after
+    `pacmanSync`, and never blocks the switch.
+- `home/modules/pacman/default.nix` + `scripts/pacman-sync.sh`: `vicinae-bin`
+  added to the AUR list (prebuilt release; the AUR `vicinae` source package
+  compiles the whole Qt app). README layout/AUR bullet updated.
+
+Verified: `nix build` rc 0 for `yohanes@cachyos` and `yohanes@omarchy`;
+`hs-switch` rc 0 on homeserver (activation reached `vicinaeService`, service
+enabled+active); the generated desktop entry is the live one; with
+`kglobalshortcutsrc` holding no vicinae group, injected real
+`Meta+Space` (uinput) closed→opened→closed the window across runs, driven by
+the KGlobalAccel component `vicinae.desktop` action `_launch`.
+
 ## 2026-12-05 — terminal-browser added to the shared upstream installers
 
 User: "oke deh install di semua profile nix"

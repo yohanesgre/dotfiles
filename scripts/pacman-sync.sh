@@ -12,9 +12,9 @@ PKGS=(
 # AUR. ghostty-nightly-bin repackages prebuilt ghostty master builds; the repo
 # `ghostty` lags upstream and the source package (ghostty-git) does not build
 # with zig 0.17 (dependency archives land where --system expects dirs).
-# ladybird-bin repacks the official prebuilt .deb (apt.ladybird.org); the AUR
-# `ladybird` package compiles the same tag from source (vcpkg + cmake, hours).
-AUR_PKGS=(ghostty-nightly-bin ladybird-bin)
+# vicinae-bin is the launcher (home/modules/launcher); the source `vicinae`
+# compiles the whole Qt app.
+AUR_PKGS=(ghostty-nightly-bin vicinae-bin)
 AUR_CONFLICTS=(ghostty ghostty-shell-integration ghostty-terminfo)
 
 if ! command -v pacman >/dev/null 2>&1; then

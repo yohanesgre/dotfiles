@@ -7,6 +7,7 @@
   # import this.
   imports = [
     ../modules/pacman
+    ../modules/launcher
     ../modules/shell/zsh.nix
     ../modules/terminal/ghostty.nix
     ../modules/fastfetch

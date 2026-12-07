@@ -43,13 +43,13 @@ let
   # Date-based pkgver, so updates ride a normal `yay -Syu`; the activation
   # below only fills a missing install and never rebuilds anything.
   #
-  # `ladybird-bin` repacks the official prebuilt .deb from apt.ladybird.org
-  # (2026.47.7, provides/conflicts `ladybird`). The AUR `ladybird` package
-  # builds the same tag from source through vcpkg + cmake + ninja — hours of
-  # compile for an identical alpha; the repos ship neither.
+  # `vicinae-bin` is the launcher (home/modules/launcher): prebuilt binary
+  # release, since the AUR source package `vicinae` compiles the whole Qt app.
+  # It needs setcap on its input server plus the uinput module, both done by
+  # the package's install script.
   aurPackages = [
     "ghostty-nightly-bin"
-    "ladybird-bin"
+    "vicinae-bin"
   ];
 
   # Repo counterparts the AUR package replaces. It ships the same files
