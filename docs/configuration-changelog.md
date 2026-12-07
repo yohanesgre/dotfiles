@@ -23,17 +23,22 @@ User: "uninstall remove ladybird dan multica".
   task workdirs). Every commit in those workdir clones was already reachable
   from `~/ollama-cluster` (`git log --not --all` empty for all five), so no
   unique work was lost; their `output/` dirs were empty.
-- Not touched: `~/.cloudflared/config.yml` still lists the
-  `multica.yohanesgre.com` / `api.multica.yohanesgre.com` ingress rules. That
-  tunnel id (`e7597019…`) has no credentials file here and no running
-  cloudflared serves it — the active unit uses `nas.yml` (tunnel
-  `5a5df55e…`, homestation-nas). The file is stale from the old host.
+- Stale `~/.cloudflared/config.yml` (733 B, 2026-05-11) removed with the same
+  request: it described tunnel `e7597019…` (no credentials file here) for the
+  old host's hostnames — `openclaw`, `multica`, `api.multica`, `cpm`,
+  `dockge`, `infisical`, apex `yohanesgre.com` — none of which resolve in DNS
+  any more. Nothing read it: no unit, script or repo references it, and the
+  only running cloudflared is `cloudflared-nas.service` with `nas.yml`
+  (tunnel `5a5df55e…`, hostnames `nas`/`panel`/`photos`, which do resolve).
+  Kept the `*.json` credential files and `cert.pem` alone.
 
 Verified: `pacman -Q ladybird-bin multica-bin` -> not found; `/opt/ladybird`
 (317 MB), `/usr/bin/ladybird`, `/usr/share/applications/org.ladybird.Ladybird.desktop`,
 `/usr/local/bin/multica` and all six data dirs absent; `pacman -Qdtq` unchanged
 (`gnome-desktop haskell-generically openbsd-netcat opencv`, all pre-existing);
-`nix build` rc 0 for `yohanes@cachyos` and `yohanes@omarchy`.
+`nix build` rc 0 for `yohanes@cachyos` and `yohanes@omarchy`;
+`~/.cloudflared/config.yml` absent while `cloudflared-nas.service` stays
+`active` and `nas.yml` still resolves to its Nix store path.
 
 ## 2026-12-05 — launcher: walker/elephant → vicinae (Super+Space)
 
