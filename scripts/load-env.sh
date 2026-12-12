@@ -34,7 +34,7 @@ def emit(k, v):
         v = ""
     else:
         v = str(v)
-    print(f"export {k}={shlex.quote(v)}")
+    print(f"export {k.upper()}={shlex.quote(v)}")
 for k, v in data.items():
     emit(k, v)
 PY
@@ -53,7 +53,7 @@ def keys(k, v):
         for sk, sv in v.items():
             yield from keys(f"{k}_{sk}", sv)
     else:
-        yield k
+        yield k.upper()
 for k, v in data.items():
     for kk in keys(k, v):
         print(kk)

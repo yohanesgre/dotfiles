@@ -21,6 +21,7 @@ export PATH="$HOME/.nix-profile/bin:/nix/var/nix/profiles/default/bin:$HOME/.bun
 export PATH="$HOME/projects/sdk/flutter/bin:$PATH"
 # Auto-load private env (never committed) — TOML only
 # Order: ~/projects/dotfiles/.env.toml → ~/.env.toml
+# [section] key -> SECTION_KEY, upper-cased (.env.toml.example).
 __load_toml_env() {
   local f="$1"
   [[ -f "$f" ]] || return 1
@@ -44,7 +45,7 @@ def emit(k, v):
         v = ""
     else:
         v = str(v)
-    print(f"export {k}={shlex.quote(v)}")
+    print(f"export {k.upper()}={shlex.quote(v)}")
 for k, v in data.items():
     emit(k, v)
 PY

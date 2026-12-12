@@ -33,7 +33,7 @@
             v = ""
         else:
             v = str(v)
-        print(f"export {k}={shlex.quote(v)}")
+        print(f"export {k.upper()}={shlex.quote(v)}")
     for k, v in data.items():
         emit(k, v)
     PY
@@ -50,7 +50,7 @@
             for sk, sv in v.items():
                 yield from keys(f"{k}_{sk}", sv)
         else:
-            yield k
+            yield k.upper()
     for k, v in data.items():
         for kk in keys(k, v):
             print(kk)
@@ -100,7 +100,14 @@
         data = tomllib.load(open(sys.argv[1], "rb"))
     except Exception:
         sys.exit(0)
-    print(data.get("TYPESAFE_API_KEY", ""))
+    def flat(d, prefix=""):
+        for k, v in d.items():
+            name = f"{prefix}{k}".upper()
+            if isinstance(v, dict):
+                yield from flat(v, f"{name}_")
+            else:
+                yield name, v
+    print(next((v for k, v in flat(data) if k == "TYPESAFE_API_KEY"), ""))
     PY
     )
           if [ -n "$_key" ]; then
@@ -154,7 +161,7 @@
             v = str(v).lower()
         elif v is None:
             v = ""
-        lines.append(f"{k}={quote(v)}")
+        lines.append(f"{k.upper()}={quote(v)}")
 
     for k, v in data.items():
         emit(k, v)
