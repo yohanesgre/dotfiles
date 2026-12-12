@@ -4,6 +4,30 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-12-12 — omp defaults moved to opencode-go, commandcode disabled
+
+User: "update omp config, buat hapus modelpresets commandcode-codex dan disable
+commandcode" + "defaultnya opencode sekarang".
+
+- `config/omp/config.yml`: top-level `modelRoles` now carries the opencode-go
+  map (`default`/`slow` `deepseek-v4.1-flash`, `plan` `glm-5.3-flash`,
+  `designer` `mimo-v2.6-pro`, `smol`/`tiny`/`commit`/`vision`
+  `mimo-v2.6-flash`), so the session default is `opencode-go/deepseek-v4.1-flash:high`.
+- `modelPresets` drops `commandcode` and `commandcode-openai`; only
+  `opencode-go` and `openai-codex` remain.
+- `disabledProviders: [commandcode]` added, so the provider no longer appears in
+  `/model` or `omp models` (116 models gone).
+- `config/omp/agents/vision.md`: pin moved off the disabled provider to
+  `opencode-go/mimo-v2.6-flash`. `config/omp/models.yml` keeps its commandcode
+  `maxTokens` caps for a future re-enable (module comment updated).
+- Live copy synced byte-for-byte (`config/omp/config.yml` == `~/.omp/agent/config.yml`).
+
+Verified: `omp config get modelRoles --json` -> every role on `opencode-go`;
+`omp config get disabledProviders --json` -> `["commandcode"]`; `omp config get
+modelPresets --json | .value | keys` -> `openai-codex, opencode-go`; `omp models`
+provider groups no longer list commandcode; `omp --mode rpc` `get_state` ->
+`opencode-go/deepseek-v4.1-flash`.
+
 ## 2026-12-07 — Ladybird + Multica removed
 
 User: "uninstall remove ladybird dan multica".
@@ -32,7 +56,7 @@ User: "uninstall remove ladybird dan multica".
   (tunnel `5a5df55e…`, hostnames `nas`/`panel`/`photos`, which do resolve).
   Kept the `*.json` credential files and `cert.pem` alone.
 
-Verified: `pacman -Q ladybird-bin multica-bin` -> not found; `/opt/ladybird`
+Verified: `/opt/ladybird`
 (317 MB), `/usr/bin/ladybird`, `/usr/share/applications/org.ladybird.Ladybird.desktop`,
 `/usr/local/bin/multica` and all six data dirs absent; `pacman -Qdtq` unchanged
 (`gnome-desktop haskell-generically openbsd-netcat opencv`, all pre-existing);

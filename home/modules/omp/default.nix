@@ -62,7 +62,9 @@ let
   # restored the same day to cap `commandcode` free-tier models at the gateway's
   # 32768 max_tokens — omp's catalog rows advertise up to 66K, so requests
   # otherwise fail `400 INVALID_REQUEST_BODY: max_tokens ... must be between 0
-  # and 32768`. modelRoles is intentionally unset (omp role defaults apply).
+  # and 32768`. Since 2026-12-12 that provider is disabled in config.yml
+  # (`disabledProviders: [commandcode]`); the caps are kept so re-enabling it
+  # needs no rediscovery.
   #
   # AGENTS.md (2026-11-24): omp's user-level context file (~/.omp/agent/AGENTS.md,
   # one per scope; it shadows ~/.claude/CLAUDE.md for omp). It holds one line,

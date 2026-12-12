@@ -1,45 +1,15 @@
 modelRoles:
-  default: commandcode/deepseek/deepseek-v4.1-flash:high
-  slow: openai-codex/gpt-6.1-sol:medium
-  plan: openai-codex/gpt-6.1-sol:high
-  advisor: commandcode/deepseek/deepseek-v4.1-flash
-  designer: commandcode/xiaomi/mimo-v2.6-pro
-  task: commandcode/deepseek/deepseek-v4.1-flash
-  smol: commandcode/xiaomi/mimo-v2.6-flash
-  tiny: commandcode/xiaomi/mimo-v2.6-flash
-  commit: commandcode/xiaomi/mimo-v2.6-flash
-  vision: commandcode/xiaomi/mimo-v2.6-flash
+  default: opencode-go/deepseek-v4.1-flash:high
+  slow: opencode-go/deepseek-v4.1-flash:max
+  plan: opencode-go/glm-5.3-flash:high
+  advisor: opencode-go/deepseek-v4.1-flash
+  designer: opencode-go/mimo-v2.6-pro
+  task: opencode-go/deepseek-v4.1-flash
+  smol: opencode-go/mimo-v2.6-flash
+  tiny: opencode-go/mimo-v2.6-flash
+  commit: opencode-go/mimo-v2.6-flash
+  vision: opencode-go/mimo-v2.6-flash
 modelPresets:
-  commandcode:
-    modelRoles:
-      default: commandcode/deepseek/deepseek-v4.1-flash:high
-      slow: commandcode/deepseek/deepseek-v4.1-flash:max
-      plan: commandcode/z-ai/glm-5.3-flash:high
-      advisor: commandcode/deepseek/deepseek-v4.1-flash
-      designer: commandcode/xiaomi/mimo-v2.6-pro
-      task: commandcode/deepseek/deepseek-v4.1-flash
-      smol: commandcode/xiaomi/mimo-v2.6-flash
-      tiny: commandcode/xiaomi/mimo-v2.6-flash
-      commit: commandcode/xiaomi/mimo-v2.6-flash
-      vision: commandcode/xiaomi/mimo-v2.6-flash
-  # commandcode open-weight workhorses + one closed OpenAI GPT for planning/review
-  # (reviewer.md routes model: "@plan"). openai-codex is the only reachable OpenAI
-  # route — the pay-per-token `openai` provider has no credential here.
-  commandcode-openai:
-    modelRoles:
-      default: openai-codex/gpt-6.1-sol:auto
-      slow: openai-codex/gpt-6.1-sol:medium
-      plan: openai-codex/gpt-6.1-sol:high
-      advisor: commandcode/deepseek/deepseek-v4.1-flash
-      designer: commandcode/xiaomi/mimo-v2.6-pro
-      task: commandcode/deepseek/deepseek-v4.1-flash
-      smol: commandcode/xiaomi/mimo-v2.6-flash
-      tiny: commandcode/xiaomi/mimo-v2.6-flash
-      commit: commandcode/xiaomi/mimo-v2.6-flash
-      vision: commandcode/xiaomi/mimo-v2.6-flash
-  # Same role -> model/thinking map as `commandcode`, translated to the
-  # opencode-go catalog (models are shared across the two gateways). Keep the
-  # two presets in lockstep: edit both when a role changes.
   opencode-go:
     modelRoles:
       default: opencode-go/deepseek-v4.1-flash:high
@@ -65,6 +35,11 @@ modelPresets:
       commit: openai-codex/gpt-6-luna:low
       vision: openai-codex/gpt-6-luna:low
     defaultThinkingLevel: high
+# commandcode is disabled: its presets (commandcode, commandcode-openai) are gone
+# and every role moved to opencode-go. The models.yml maxTokens caps stay for a
+# future re-enable; delete this key and add a preset to bring it back.
+disabledProviders:
+  - commandcode
 task:
   maxConcurrency: 4
   maxRecursionDepth: 2
