@@ -104,6 +104,16 @@
     unset _zas
   '';
 
+  # tsvpn: toggle Tailscale exit node (default: homeserver). Repo source of
+  # truth stays in scripts/tsvpn.sh; ~/.local/bin is on PATH (fragment above).
+  home.file.".local/bin/tsvpn" = {
+    executable = true;
+    text = ''
+      #!/bin/sh
+      exec bash "$HOME/projects/dotfiles/scripts/tsvpn.sh" "$@"
+    '';
+  };
+
   # --- Flutter / Android toolchain -----------------------------------------
   # One repo file holds the values (config/toolchain/flutter-android.sh) and
   # three consumers source it. The split is not cosmetic — each one covers a
