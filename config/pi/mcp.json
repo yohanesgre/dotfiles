@@ -1,0 +1,27 @@
+{
+  "$schema": "https://pi.dev/schemas/mcp.schema.json",
+  "mcpServers": {
+    "codegraph": {
+      "command": "~/.bun/bin/codegraph",
+      "args": ["serve", "--mcp"],
+      "env": {
+        "CODEGRAPH_TELEMETRY": "0",
+        "CODEGRAPH_DAEMON_IDLE_TIMEOUT_MS": "1800000"
+      },
+      "timeout": 120,
+      "exposure": "direct",
+      "enabled": true
+    },
+    "engram": {
+      "command": "~/.local/bin/engram",
+      "args": ["mcp", "--tools=agent"],
+      "exposure": "direct",
+      "enabled": true
+    },
+    "jev-mcp": {
+      "command": "~/.nix-profile/bin/jev-mcp-keyfile",
+      "exposure": "direct",
+      "enabled": true
+    }
+  }
+}

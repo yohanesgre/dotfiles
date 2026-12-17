@@ -2,8 +2,9 @@
 
 Shared by every harness: Claude Code (`@` import in `~/.claude/CLAUDE.md`),
 omp (`@` import in `~/.omp/agent/AGENTS.md`), opencode (`instructions` in
-`opencode.jsonc`) and codex (`~/.codex/AGENTS.md` links here). Edit this file,
-not the per-harness copies.
+`opencode.jsonc`), codex (`~/.codex/AGENTS.md` links here), dsh
+(`~/.dsh/AGENTS.md` links here) and pi (`~/.pi/agent/AGENTS.md` links here;
+pi has no `@` import syntax). Edit this file, not the per-harness copies.
 
 ## Commits
 

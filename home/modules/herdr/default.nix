@@ -15,8 +15,10 @@
   #     (~/.config/opencode/plugins/herdr-agent-state.js), the shared TUI plugin
   #     (herdr-tui-session.js), the V2 TUI entrypoint (herdr-opencode/tui.js) and
   #     registers `./herdr-opencode` in ~/.config/opencode/cli.json (V1 goes in
-  #     tui.jsonc). Herdr owns those files; the dotfiles cli.json copy carries
-  #     the same registration so the copy activation cannot drop it.
+  #     tui.jsonc). `herdr integration install pi` writes
+  #     ~/.pi/agent/extensions/herdr-agent-state.ts (the rest of ~/.pi/agent is
+  #     home/modules/pi). Herdr owns those files; the dotfiles cli.json copy
+  #     carries the same registration so the copy activation cannot drop it.
   #   - bundled skill: herdr ships a release-matched Agent Skill; `herdr --skill`
   #     prints it without a running server. Installed into the same three roots
   #     luvus used (~/.agents/skills, ~/.config/opencode/skills,
@@ -61,7 +63,7 @@
         fi
 
         if [ -x "$HOME/.local/bin/herdr" ]; then
-          for host in omp opencode; do
+          for host in omp opencode pi; do
             if "$HOME/.local/bin/herdr" integration install "$host" >/dev/null 2>&1; then
               echo "herdr: $host integration installed"
             else

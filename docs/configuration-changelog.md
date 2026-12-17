@@ -4,6 +4,56 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-12-17 — pi installed properly (upstream + declarative config)
+
+User: "install pi dgn proper dong."
+
+- `home/modules/upstream/default.nix` + `scripts/install-manual.sh`: pi
+  (`@earendil-works/pi-coding-agent`, bin `pi`) is now a bun global install
+  next to omp/opencode, so every switch updates it (was a stale 0.84.3 from
+  2026-08-25; now 1.10.0). README upstream list updated.
+- New `home/modules/pi/default.nix` (imported from `home/common.nix`) owns
+  `~/.pi/agent`:
+  - `settings.json` (from `config/pi/settings.json`): default provider
+    `opencode-go`, model `deepseek-v4.1-flash`, thinking `high` (same as
+    omp's default role; `OPENCODE_API_KEY` comes from dotfiles env), and
+    `defaultProjectTrust: "always"` so herdr/`pi -p` runs in user repos do
+    not stall on the trust prompt.
+  - `mcp.json` (from `config/pi/mcp.json`, merged with
+    `dotfiles.mcp.extraServers` like omp): codegraph, engram, jev-mcp, and on
+    the homeserver `immich-private` (bare commands resolve to the home
+    profile, timeout converted ms -> seconds, tools exposed `direct` like the
+    other harnesses). pi's own `/mcp` and `pi mcp add` write this file, so it
+    is copied cmp-guarded with dotfiles winning, mode 0644 (not a store
+    symlink).
+  - `AGENTS.md`: symlink to `config/agents/RULES.md`; pi has no `@` import
+    syntax, so the shared rules file is used directly. RULES.md/AGENTS.md
+    harness lists updated.
+  - extensions: `config/pi/extensions/immich-guard.ts` and
+    `ringle-vault-guard.ts` copied per file (herdr owns its own
+    `herdr-agent-state.ts` in the same directory). Same guards as omp/opencode;
+    pi's built-in `bash`, `read`, `grep`, `find`, `ls`, `write`, `edit` tools
+    are checked. Removed the empty leftover `cbmem.ts` (codebase-memory-mcp
+    retired 2026-09-13).
+  - skills: pi loads `~/.agents/skills` itself; legacy per-skill symlinks
+    under `~/.pi/agent/skills` that pointed back there (duplicate-name
+    warnings) are removed.
+- `home/modules/herdr/default.nix`: `herdr integration install pi` now runs
+  with omp/opencode, so `~/.pi/agent/extensions/herdr-agent-state.ts` stays
+  current.
+- Ringle MCP is not wired for pi yet: there is no `RINGLE_TOKEN_PI` (one
+  token per harness per machine); add a token and an `mcp.json` entry when
+  created.
+- Homeserver docs/module comments list pi in the Immich privacy boundary.
+
+Verified: `pi --version` -> 1.10.0; `pi mcp list` -> codegraph 1, engram 22,
+jev-mcp 12, immich-private 8 tools all connected (direct); `pi auth check
+--provider opencode-go --json` -> ready/api_key; `pi --list-models opencode-go`
+lists `deepseek-v4.1-flash`; `pi --no-session -p --offline` reply `OK`
+(extensions loaded, env key works); guard extensions tested directly with bun
+(blocked immich key path + ringle write, allowed safe bash/read);
+`bin/hs-switch` rc 0 and `herdr integration status` shows pi current (v9).
+
 ## 2026-12-12 — omp defaults moved to opencode-go, commandcode disabled
 
 User: "update omp config, buat hapus modelpresets commandcode-codex dan disable

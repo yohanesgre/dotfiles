@@ -65,6 +65,14 @@ else
   warn "bun missing — skipping omp"
 fi
 
+# pi: earendil-works/pi — bun global install (bin: pi; config via home/modules/pi)
+if [ -x "$HOME/.bun/bin/bun" ]; then
+  info "installing/updating pi (pi-coding-agent)..."
+  "$HOME/.bun/bin/bun" install -g --trust @earendil-works/pi-coding-agent@latest 2>&1 || warn "pi install/update failed"
+else
+  warn "bun missing — skipping pi"
+fi
+
 # jev-mcp: TypeSafe Jev MCP server for OpenCode (bin: jev-mcp)
 if [ -x "$HOME/.bun/bin/bun" ]; then
   info "installing/updating jev-mcp (TypeSafe)..."

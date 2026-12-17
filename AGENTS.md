@@ -3,8 +3,8 @@
 Repo-level notes for coding agents. OpenCode-specific rules (tool calling,
 output compression, delegation, codegraph/jg routing) live in
 `config/opencode/AGENTS.md`. Global rules for every harness (Claude Code,
-omp, opencode, codex) live in `config/agents/RULES.md`; edit that file, not a
-per-harness copy.
+omp, opencode, codex, dsh, pi) live in `config/agents/RULES.md`; edit that file,
+not a per-harness copy.
 
 ## Hosts and modules
 
@@ -23,9 +23,10 @@ per-harness copy.
 - Before committing, build every host:
   `nix build --no-link .#homeConfigurations."yohanes@<host>".activationPackage`
   for `cachyos` and `omarchy`.
-- `config/omp/extensions/immich-guard.ts` and
-  `config/opencode/plugins/immich-guard.ts` ship to every host: every shell
-  command and file path goes through the `immich-guard` binary, and both allow
+- `config/omp/extensions/immich-guard.ts`,
+  `config/opencode/plugins/immich-guard.ts` and
+  `config/pi/extensions/immich-guard.ts` ship to every host: every shell
+  command and file path goes through the `immich-guard` binary, and all allow
   everything where that binary is absent (the Immich module lives in the
   private server repo).
 

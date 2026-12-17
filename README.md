@@ -110,12 +110,13 @@ home/hosts/cachyos.nix      # CachyOS host: imports the profile
 home/hosts/omarchy.nix      # Omarchy host: shared base only, no CachyOS profile
 home/modules/pacman/        # declarative pacman + AUR list, synced every switch (CachyOS profile)
 home/modules/launcher/      # vicinae launcher: Super+Space desktop entry + user service (CachyOS profile)
-home/modules/upstream/      # bun / codegraph / rtk / engram / herdr / terminal-browser / android CLI / omp / dsh / jev-mcp / cf installers
+home/modules/upstream/      # bun / codegraph / rtk / engram / herdr / terminal-browser / android CLI / omp / pi / dsh / jev-mcp / cf installers
 home/modules/manual/        # manual activation hook (no-op; installers live in upstream/)
-home/modules/               # shared: env, mcp, opencode, codex, omp, dsh, claude, ringle, herdr, nix, skills
+home/modules/               # shared: env, mcp, opencode, codex, omp, pi, dsh, claude, ringle, herdr, nix, skills
                             # CachyOS profile: pacman, shell (zsh), terminal (ghostty), fastfetch, neovim
                             # claude/ = Claude Code + Desktop (upstream installers), ringle MCP, settings
                             # dsh/ = DeepSeek Harness global MCP patch + shared instructions + Chrome webapp
+                            # pi/ = pi coding agent: settings, MCP servers, shared instructions, guard extensions
                             # ringle/ = ringle CLI wrapper + 5-min read-only vault pull timer
                             # nix/ = weekly auto garbage collection (systemd user timer + sudo)
 config/                     # raw configs symlinked via xdg.configFile (omp + some opencode files: copied, see modules)

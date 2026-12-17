@@ -17,6 +17,7 @@
   # - herdr: herdrdev/herdr — official installer, replaces luvus (2026-11-05);
   #   `herdr update` self-updates the direct install in ~/.local/bin.
   # - omp: oh-my-pi — bun global install (config declarative via home/modules/omp).
+  # - pi: earendil-works/pi — bun global install (config declarative via home/modules/pi).
   # - jev-mcp: TypeSafe Jev MCP server, @jkudish/jev-mcp (opencode/codex/omp; bin in ~/.bun/bin).
   # - engram: Gentleman-Programming/engram — persistent memory for AI coding
   #   agents (Go single binary; checksum-verified tarball -> ~/.local/bin).
@@ -183,6 +184,21 @@
       "$HOME/.bun/bin/bun" install -g --trust @oh-my-pi/pi-coding-agent@latest 2>&1 || warn "omp install/update failed (continuing)"
     else
       warn "bun missing — skipping omp"
+    fi
+
+    # pi: earendil-works/pi — bun global install (bin: pi). Config is
+    # declarative (home/modules/pi syncs ~/.pi/agent from config/pi); the
+    # binary comes from upstream like omp/opencode, since nixpkgs has no pi
+    # package. Re-running installs latest upstream (pin: @X.Y.Z).
+    if [ -x "$HOME/.bun/bin/bun" ]; then
+      if is_upstream pi; then
+        info "updating pi..."
+      else
+        info "installing pi (pi-coding-agent)..."
+      fi
+      "$HOME/.bun/bin/bun" install -g --trust @earendil-works/pi-coding-agent@latest 2>&1 || warn "pi install/update failed (continuing)"
+    else
+      warn "bun missing — skipping pi"
     fi
 
     # dsh: DeepSeek Harness — bun global install (bin: dsh). npm `latest` is

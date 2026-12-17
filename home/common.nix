@@ -18,6 +18,7 @@
     ./modules/opencode
     ./modules/codex
     ./modules/omp
+    ./modules/pi
     ./modules/dsh
     ./modules/claude
     ./modules/ringle
