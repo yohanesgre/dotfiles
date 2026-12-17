@@ -33,6 +33,17 @@
         export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"
         warn() { echo "herdr: $*" >&2; }
 
+        # herdr-core (the herdr-app runtime, also what remote Herdr app/phone
+        # clients reach over SSH) keeps its terminals alive after logout only
+        # with systemd linger. Enable when possible; polkit/sudo may refuse,
+        # which must never block a switch (remote setup suggests the command).
+        if command -v loginctl >/dev/null 2>&1 \
+          && [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || true)" != "yes" ]; then
+          if ! loginctl enable-linger "$(id -un)" >/dev/null 2>&1; then
+            warn "could not enable linger — run: sudo loginctl enable-linger $(id -un)"
+          fi
+        fi
+
         # luvus cleanup (one-time; every guard keeps later switches no-ops).
         systemctl --user stop luvus-web luvus-tunnel luvus-server >/dev/null 2>&1 || true
         if [ -x "$HOME/.local/bin/luvus" ]; then

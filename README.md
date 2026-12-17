@@ -110,7 +110,7 @@ home/hosts/cachyos.nix      # CachyOS host: imports the profile
 home/hosts/omarchy.nix      # Omarchy host: shared base only, no CachyOS profile
 home/modules/pacman/        # declarative pacman + AUR list, synced every switch (CachyOS profile)
 home/modules/launcher/      # vicinae launcher: Super+Space desktop entry + user service (CachyOS profile)
-home/modules/upstream/      # bun / codegraph / rtk / engram / herdr / terminal-browser / android CLI / omp / pi / dsh / jev-mcp / cf installers
+home/modules/upstream/      # bun / codegraph / rtk / engram / herdr (+ app, core) / terminal-browser / android CLI / omp / pi / dsh / jev-mcp / cf installers
 home/modules/manual/        # manual activation hook (no-op; installers live in upstream/)
 home/modules/               # shared: env, mcp, opencode, codex, omp, pi, dsh, claude, ringle, herdr, nix, skills
                             # CachyOS profile: pacman, shell (zsh), terminal (ghostty), fastfetch, neovim

@@ -4,6 +4,39 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-12-18 — herdr desktop app + herdr-core for remote machines
+
+User: "install herdr desktop dan buat machine herdr ini bisa diakses remote"
++ "ini herdrnya berlaku buat homeserver dan omarchy ya".
+
+- `home/modules/upstream/default.nix` + `scripts/install-manual.sh`: added
+  `herdr-core` (`hc`, the Herdr app runtime) and `herdr-app` (desktop app),
+  both in the shared base so homeserver (common + cachyos) and omarchy get
+  them. `herdr-core` self-updates with `herdr-core update` (holders keep
+  terminals alive); `herdr-app` installs only when missing (the app updates
+  itself, installer adds `~/.local/bin/herdr-app`, the launcher and icon).
+  The existing `herdr` TUI (0.9.5) is separate and unchanged.
+- `home/modules/herdr/default.nix`: `herdrWiring` now ensures systemd linger
+  non-blockingly (`loginctl enable-linger` only when `Linger != yes`).
+  herdr-core's remote clients connect over SSH, run `herdr-core connect`
+  (checked in source: `connect_for_app` → `connect_or_start` on Linux, so it
+  starts a stopped core), and linger keeps the core and its panes alive after
+  logout. No new listening port: herdr-core stays on its Unix socket; access
+  is the existing sshd over Tailscale (ufw allows tailscale0).
+- Homeserver live install: `herdr-app` 0.1.21 (`~/.local/share/herdr-app`,
+  desktop entry validated, icon present, `ldd` no missing libs),
+  `herdr-core`/`hc` 0.1.23; `hc server status` → `keeps_running_after_logout:
+  true`, `logout_linger_user: yohanes`; `herdr-core update` → updated:false;
+  PATH-less remote discovery (`PATH=/usr/bin:/bin`) falls back to
+  `~/.local/bin/herdr-core`; sshd :22 + tailscaled active, ufw tailscale0
+  allowed, Tailscale IP 100.123.193.119.
+- Verified: dotfiles builds for `yohanes@cachyos` and `yohanes@omarchy`
+  (`nix build --no-link ...activationPackage`) pass; `hs-switch --dry` passes;
+  `hs-switch` rc 0 → generation 401 applied on homeserver. Omarchy was not
+  live-switched from here (`ssh yohanes@100.80.186.114` → port 22
+  connection refused); its next `hm-switch` installs both via the shared
+  upstream module.
+
 ## 2026-12-17 — pi installed properly (upstream + declarative config)
 
 User: "install pi dgn proper dong."
