@@ -57,22 +57,15 @@ else
   curl -fsSL https://herdr.dev/install.sh | HERDR_INSTALL_DIR="$HOME/.local/bin" sh 2>&1 || warn "herdr install failed"
 fi
 
-# herdr-core: herdrdev/herdr-core (bin: herdr-core, symlink hc) — runtime for
-# herdr-app and remote Herdr machines; update preserves running terminals.
+# herdr-core: herdrdev/herdr-core (bin: herdr-core, symlink hc) — CLI/runtime
+# for remote Herdr machines; update preserves running terminals. herdr-app
+# (desktop) installs/updates itself and is not managed here.
 if is_upstream herdr-core; then
   info "updating herdr-core..."
   herdr-core update 2>&1 || warn "herdr-core update failed"
 else
   info "installing herdr-core (herdrdev)..."
   curl -fsSL https://releases.herdr.dev/core/install.sh | HC_INSTALL_DIR="$HOME/.local/bin" sh 2>&1 || warn "herdr-core install failed"
-fi
-
-# herdr-app: herdrdev/herdr-app — desktop app; self-updating, install only when missing.
-if is_upstream herdr-app; then
-  info "herdr-app present (self-updating)"
-else
-  info "installing herdr-app (herdrdev)..."
-  curl -fsSL https://releases.herdr.dev/app/install.sh | sh 2>&1 || warn "herdr-app install failed"
 fi
 
 # omp: oh-my-pi — bun global install (bin: omp; config via home/modules/omp)

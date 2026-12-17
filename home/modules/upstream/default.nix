@@ -16,12 +16,10 @@
   #   on every switch.
   # - herdr: herdrdev/herdr — official installer, replaces luvus (2026-11-05);
   #   `herdr update` self-updates the direct install in ~/.local/bin.
-  # - herdr-core (hc) + herdr-app: herdrdev/herdr-core + herdrdev/herdr-app —
-  #   the runtime and desktop app for the Herdr app. herdr-core updates with
-  #   `herdr-core update` (running terminals stay alive) and is what a remote
-  #   Herdr app/phone connects to over SSH; the app installer also installs
-  #   herdr-core when missing and adds the Linux launcher. herdr-app is
-  #   installed only when missing: it updates itself inside the app.
+  # - herdr-core (hc): herdrdev/herdr-core — the herdr-app runtime and the CLI
+  #   remote Herdr machines use (`herdr-core update` keeps running terminals
+  #   alive). The desktop app (herdr-app) is NOT managed here: it installs and
+  #   updates itself (`releases.herdr.dev/app/install.sh`), including on omarchy.
   # - omp: oh-my-pi — bun global install (config declarative via home/modules/omp).
   # - pi: earendil-works/pi — bun global install (config declarative via home/modules/pi).
   # - jev-mcp: TypeSafe Jev MCP server, @jkudish/jev-mcp (opencode/codex/omp; bin in ~/.bun/bin).
@@ -145,26 +143,16 @@
       curl -fsSL https://herdr.dev/install.sh | HERDR_INSTALL_DIR="$HOME/.local/bin" sh 2>&1 || warn "herdr install failed (continuing)"
     fi
 
-    # herdr-core: herdrdev/herdr-core (bin: herdr-core, symlink hc) — runtime
-    # for herdr-app and remote Herdr machines. Installed here explicitly so
-    # remote/headless use works even before herdr-app runs; updates keep
-    # running terminals (holders) alive.
+    # herdr-core: herdrdev/herdr-core (bin: herdr-core, symlink hc) — CLI and
+    # runtime for remote Herdr machines. Installed here explicitly so
+    # remote/headless use works even before the desktop app runs; updates keep
+    # running terminals (holders) alive. herdr-app installs/updates itself.
     if is_upstream herdr-core; then
       info "updating herdr-core..."
       herdr-core update 2>&1 || warn "herdr-core update failed (continuing)"
     else
       info "installing herdr-core (herdrdev)..."
       curl -fsSL https://releases.herdr.dev/core/install.sh | HC_INSTALL_DIR="$HOME/.local/bin" sh 2>&1 || warn "herdr-core install failed (continuing)"
-    fi
-
-    # herdr-app: herdrdev/herdr-app — native desktop app for coding agents
-    # (Linux launcher + ~/.local/share/herdr-app). The app updates itself, so
-    # install only when missing rather than re-downloading on every switch.
-    if is_upstream herdr-app; then
-      info "herdr-app present (self-updating)"
-    else
-      info "installing herdr-app (herdrdev)..."
-      curl -fsSL https://releases.herdr.dev/app/install.sh | sh 2>&1 || warn "herdr-app install failed (continuing)"
     fi
 
     # terminal-browser: zenbu-labs/terminal-browser — a real Chromium (bundled

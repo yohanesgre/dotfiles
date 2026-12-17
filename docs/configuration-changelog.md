@@ -4,6 +4,24 @@ Dated entries for `config/opencode/CONFIGURATION.md`, newest first. Moved out of
 
 ## Dated entries (newest first)
 
+## 2026-12-18 — herdr desktop app not managed by Nix (CLI only)
+
+User: "herdr desktop di omarchy gk perlu install dari config nix, biar
+install sendiri aja. yg penting cli-nya".
+
+- `home/modules/upstream/default.nix` + `scripts/install-manual.sh`: dropped
+  the `herdr-app` installer block. The desktop app installs and self-updates
+  on its own (homeserver keeps the copy installed by the official installer;
+  omarchy installs it by hand). Kept `herdr` (TUI) and `herdr-core` (`hc`) in
+  the shared upstream hook so both hosts get/update the CLI.
+- Updated the upstream module header comment and README layout line.
+- Verified: dotfiles builds for `yohanes@cachyos` and `yohanes@omarchy`
+  (`nix build --no-link ...activationPackage`) pass; `hs-switch --dry` passes;
+  `hs-switch` rc 0 → generation 402 applied on homeserver (activation keeps
+  the herdr-core block, no herdr-app installer); `herdr --version` (0.9.5),
+  `herdr-core --version` (0.1.23), `herdr-app --version` (0.1.21) still
+  installed on homeserver; `bash -n scripts/install-manual.sh` ok.
+
 ## 2026-12-18 — herdr desktop app + herdr-core for remote machines
 
 User: "install herdr desktop dan buat machine herdr ini bisa diakses remote"
