@@ -42,3 +42,43 @@ not a per-harness copy.
   `home/modules/env` and sourced by `config/zsh/extra.zsh`. The activation
   exports it only inside a subshell, so later activation steps (bun/npx
   installers) never see the secrets; keep it that way.
+- Local-first secret fallback uses `local-first-run` (installed by
+  `home/modules/env`, source `local-first.py`, synthetic tests
+  `local-first.test.py`): non-empty local secret -> legacy warning without the
+  value and no BWS call; empty -> owner-registered `bws-helper run <profile>`;
+  failure/unsafe input -> fail closed with no partial child environment. The
+  helper daemon stays BWS-only. Do not route MCP stdio or long-running services
+  through the one-shot helper; non-secret config stays local and any BWS
+  profile command must carry the config it needs.
+- `home/modules/env/dotfiles-env.py` (synthetic tests
+  `dotfiles-env.test.py`, flake check `dotfiles-env-tests`) materializes the
+  three personal API keys `TYPESAFE_API_KEY`, `DEEPSEEK_API_KEY` and
+  `OPENCODE_API_KEY` together. The `syncDotEnv` activation runs
+  `local-first-run --profile dotfiles-env` against
+  `~/projects/dotfiles/.env.toml` then `~/.env.toml`; all three non-empty local
+  values win locally (legacy warning, no BWS call), all three empty use the
+  owner-registered BWS profile `dotfiles-env`, and mixed local/empty or any
+  helper/secret failure fails closed without touching the existing files. The
+  reviewed profile command (`dotfiles-env-render-bws`, built in Nix) runs
+  home-free under the helper daemon and writes only the transient 0640 spool
+  `/run/bitwarden-helper/spool/dotfiles.env`; activation validates it and
+  atomically installs `~/.config/typesafe/key` and
+  `~/.config/environment.d/90-dotfiles-env.conf` as 0600, then imports every
+  key into the systemd user manager (names only in argv; values never in
+  argv, logs, or the activation shell). All other local variables and their
+  quoting are preserved. `config/zsh/extra.zsh` and `scripts/load-env.sh`
+  skip empty managed keys so they cannot overwrite BWS-derived session values.
+- Omarchy rollout (run on Omarchy, never configure it from homeserver): the
+  helper daemon/config is not shipped by dotfiles. On Arch/Omarchy install the
+  bitwarden-helper system bundle with its own `omarchy` credential (the
+  existing machine-account access key in
+  `/etc/bitwarden-helper/credentials/omarchy`, root:root 0600; never reuse the
+  homeserver token), register the same BWS project
+  `05fc2cb4-92c2-43a5-8206-b52500bb2c43` in the local helper config with
+  profile `dotfiles-env`, `credential = "omarchy"`, and
+  `command = ["<readlink -f "$(command -v dotfiles-env-render-bws)">/bin/dotfiles-env-render-bws"]`;
+  ensure `/run/bitwarden-helper/spool` is root:yohanes 2770. Keep local
+  `.env.toml` values while testing, or empty all three together, then switch
+  (`scripts/hm-switch.sh omarchy`) and relogin for `environment.d`; verify the
+  0600 key/env files and env names before removing local secrets. Omarchy is
+  Arch + Hyprland, not NixOS.

@@ -4,182 +4,127 @@
   pkgs,
   ...
 }:
+let
+  # Local-first resolver shared by homeserver and dotfiles consumers:
+  #   non-empty local env/TOML secret (legacy warning) -> bws-helper profile -> fail closed.
+  localFirstRun = pkgs.writeShellScriptBin "local-first-run" ''
+    exec ${pkgs.python3}/bin/python3 -I ${./local-first.py} "$@"
+  '';
+
+  # Materializer for the three personal API keys (TYPESAFE_API_KEY,
+  # DEEPSEEK_API_KEY, OPENCODE_API_KEY). All commands are fixed Nix store paths;
+  # no secret is ever placed in the store. The BWS `dotfiles-env` profile
+  # command runs home-free (helper daemon ProtectHome=yes) and writes only the
+  # transient 0640 spool file; activation validates and installs it into home.
+  dotfilesEnvPy = ./dotfiles-env.py;
+  dotfilesEnvRender = pkgs.writeShellScriptBin "dotfiles-env-render" ''
+    exec ${pkgs.python3}/bin/python3 -I ${dotfilesEnvPy} render "$@"
+  '';
+  dotfilesEnvInstall = pkgs.writeShellScriptBin "dotfiles-env-install" ''
+    exec ${pkgs.python3}/bin/python3 -I ${dotfilesEnvPy} install "$@"
+  '';
+  dotfilesEnvImport = pkgs.writeShellScriptBin "dotfiles-env-import" ''
+    exec ${pkgs.python3}/bin/python3 -I ${dotfilesEnvPy} import --systemctl ${pkgs.systemd}/bin/systemctl "$@"
+  '';
+  dotfilesEnvRenderBws = pkgs.writeShellScriptBin "dotfiles-env-render-bws" ''
+    exec ${dotfilesEnvRender}/bin/dotfiles-env-render --group-readable /run/bitwarden-helper/spool/dotfiles.env
+  '';
+in
 {
-  home.activation.loadDotEnv = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        _py=${pkgs.python3}/bin/python3
-        if ! [ -x "$_py" ]; then _py=python3; fi
+  home.packages = [ localFirstRun dotfilesEnvRenderBws ];
 
-        # helper: load TOML and export vars + return keys
-        _load_toml() {
-          _toml_file="$1"
-          [ -f "$_toml_file" ] || return 1
-          echo "env: loading $_toml_file → systemd user env (TOML)"
-          _out=$("$_py" - "$_toml_file" 2>/dev/null <<'PY'
-    import sys, tomllib, shlex, pathlib
-    p = pathlib.Path(sys.argv[1])
-    try:
-        data = tomllib.load(open(p, "rb"))
-    except Exception as e:
-        print(f"toml parse error {p}: {e}", file=sys.stderr)
-        sys.exit(1)
-    def emit(k, v):
-        if isinstance(v, dict):
-            for sk, sv in v.items():
-                emit(f"{k}_{sk}", sv)
-            return
-        if isinstance(v, bool):
-            v = str(v).lower()
-        elif v is None:
-            v = ""
-        else:
-            v = str(v)
-        print(f"export {k.upper()}={shlex.quote(v)}")
-    for k, v in data.items():
-        emit(k, v)
-    PY
-    ) || return 1
-          _keys=$("$_py" - "$_toml_file" 2>/dev/null <<'PY' | xargs 2>/dev/null || true
-    import sys, tomllib, pathlib
-    p = pathlib.Path(sys.argv[1])
-    try:
-        data = tomllib.load(open(p, "rb"))
-    except Exception:
-        sys.exit(1)
-    def keys(k, v):
-        if isinstance(v, dict):
-            for sk, sv in v.items():
-                yield from keys(f"{k}_{sk}", sv)
-        else:
-            yield k.upper()
-    for k, v in data.items():
-        for kk in keys(k, v):
-            print(kk)
-    PY
-    )
-          # Export only inside a subshell: the activation shell must not keep
-          # the secrets, or later steps (bun install --trust, npx skills, other
-          # @latest installers) would run third-party code with every key in env.
-          if [ -n "$_keys" ]; then
-            ( eval "$_out"
-              ${pkgs.systemd}/bin/systemctl --user import-environment $_keys 2>/dev/null ) || true
-          fi
-          return 0
-        }
-
-        # Canonical locations: TOML only
-        for _base in "$HOME/projects/dotfiles" "$HOME"; do
-          if [ -f "$_base/.env.toml" ]; then
-            _load_toml "$_base/.env.toml"
-          fi
-        done
-
-        unset _py _out _keys _toml_file _base
-        unset -f _load_toml 2>/dev/null || true
-  '';
-
-  # @jkudish/jev-mcp reads its key ONLY from the environment (TYPESAFE_API_KEY,
-  # falling back to JEV_API_KEY) — it has no key-file support. This file is the
-  # single source of truth the `jev-mcp-keyfile` wrapper (home/modules/opencode)
-  # reads to export TYPESAFE_API_KEY into the MCP child, so no client depends on
-  # the daemonized service env: an empty TYPESAFE_API_KEY there is not nullish
-  # and would win over the file, poisoning every judgment with an auth error.
-  # Never echoed to the log.
-  home.activation.writeTypeSafeKey = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        _py=${pkgs.python3}/bin/python3
-        if ! [ -x "$_py" ]; then _py=python3; fi
-
-        _toml=""
-        for _base in "$HOME/projects/dotfiles" "$HOME"; do
-          if [ -f "$_base/.env.toml" ]; then _toml="$_base/.env.toml"; break; fi
-        done
-
-        if [ -n "$_toml" ]; then
-          _key=$("$_py" - "$_toml" 2>/dev/null <<'PY'
-    import sys, tomllib
-    try:
-        data = tomllib.load(open(sys.argv[1], "rb"))
-    except Exception:
-        sys.exit(0)
-    def flat(d, prefix=""):
-        for k, v in d.items():
-            name = f"{prefix}{k}".upper()
-            if isinstance(v, dict):
-                yield from flat(v, f"{name}_")
-            else:
-                yield name, v
-    print(next((v for k, v in flat(data) if k == "TYPESAFE_API_KEY"), ""))
-    PY
-    )
-          if [ -n "$_key" ]; then
-            _tmp=$(mktemp)
-            printf '%s\n' "$_key" > "$_tmp"
-            if ! cmp -s "$_tmp" "$HOME/.config/typesafe/key" 2>/dev/null; then
-              $DRY_RUN_CMD mkdir -p "$HOME/.config/typesafe"
-              $DRY_RUN_CMD install -m 600 "$_tmp" "$HOME/.config/typesafe/key"
-              echo "env: wrote jev key file ~/.config/typesafe/key (0600)"
-            fi
-            rm -f "$_tmp"
-          else
-            echo "env: TYPESAFE_API_KEY empty in $_toml — key file untouched" >&2
-          fi
-        fi
-        unset _py _toml _key _tmp _base
-  '';
-
-  # Persist the same keys into systemd's environment.d so they survive a reboot.
-  # The systemd user manager only reads environment.d at startup (and uwsm hands
-  # the result to the compositor), so this applies on the next login; the
-  # import-environment above still covers the current session. A real 0600 file,
-  # never home.file: the Nix store is world-readable.
-  home.activation.persistDotEnv = lib.hm.dag.entryAfter [ "writeBoundary" "loadDotEnv" ] ''
-        _py=${pkgs.python3}/bin/python3
-        _envdir="$HOME/.config/environment.d"
-        _envfile="$_envdir/90-dotfiles-env.conf"
-        _toml=""
-        for _base in "$HOME/projects/dotfiles" "$HOME"; do
-          if [ -f "$_base/.env.toml" ]; then _toml="$_base/.env.toml"; break; fi
-        done
-
-        if [ -n "$_toml" ]; then
-          $DRY_RUN_CMD mkdir -p "$_envdir"
-          "$_py" - "$_toml" "$_envfile" <<'PY'
-    import os, sys, tomllib
-
-    src, dst = sys.argv[1], sys.argv[2]
-    data = tomllib.load(open(src, "rb"))
-    lines = []
-
-    def quote(v):
-        return '"' + str(v).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
-
-    def emit(k, v):
-        if isinstance(v, dict):
-            for sk, sv in v.items():
-                emit(f"{k}_{sk}", sv)
-            return
-        if isinstance(v, bool):
-            v = str(v).lower()
-        elif v is None:
-            v = ""
-        lines.append(f"{k.upper()}={quote(v)}")
-
-    for k, v in data.items():
-        emit(k, v)
-
-    tmp = dst + ".tmp"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write("\n".join(lines) + ("\n" if lines else ""))
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, dst)
-    PY
-          echo "env: wrote environment.d/90-dotfiles-env.conf (0600)"
+  # One resolution/materialization pass for the three personal API keys
+  # (TYPESAFE_API_KEY, DEEPSEEK_API_KEY, OPENCODE_API_KEY), shared with the
+  # homeserver BWS profile `dotfiles-env`. Local-first semantics match
+  # local-first-run: all three non-empty local .env.toml values win with a
+  # legacy warning (BWS not called), all three empty fetch BWS, and a mixed
+  # local/missing set or any helper/secret failure fails closed without
+  # touching the existing key file or environment.d conf. Non-secret values
+  # and all other .env.toml variables are preserved with the same quoting.
+  # The activation shell never holds the secrets: resolution runs in a
+  # subshell, the renderer writes a temp/spool file, install/import read it,
+  # and the temp/spool files are removed on every path. Never echo values.
+  # Home Manager dry-run (DRY_RUN set or non-empty DRY_RUN_CMD) skips this
+  # entire step before any helper call, write, or systemctl import.
+  home.activation.syncDotEnv = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        if [ -n "''${DRY_RUN_CMD:-}" ] || [ "''${DRY_RUN+x}" = x ]; then
+          echo "env: dry-run; skipping dotfiles secret resolution, install and systemctl import"
         else
-          $DRY_RUN_CMD rm -f "$_envfile"
-          echo "env: no .env.toml, removed environment.d/90-dotfiles-env.conf"
-        fi
+          _lfr=${localFirstRun}/bin/local-first-run
+          _render=${dotfilesEnvRender}/bin/dotfiles-env-render
+          _install=${dotfilesEnvInstall}/bin/dotfiles-env-install
+          _import=${dotfilesEnvImport}/bin/dotfiles-env-import
+          _helper=${config.home.profileDirectory}/bin/bws-helper
+          _spool=/run/bitwarden-helper/spool/dotfiles.env
+          _rc=0
+          (
+            set -eu
+            _tmp=""
+            trap '${pkgs.coreutils}/bin/rm -f "$_tmp" "$_spool" 2>/dev/null || true' EXIT
 
-        unset _py _envdir _envfile _toml _base
+            _config=""
+            for _base in "$HOME/projects/dotfiles" "$HOME"; do
+              if [ -f "$_base/.env.toml" ]; then
+                _config="$_base/.env.toml"
+                break
+              fi
+            done
+
+            if [ -n "$_config" ]; then
+              echo "env: loading $_config → systemd user env (TOML)"
+            fi
+
+            # Only .env.toml decides local-vs-BWS for these three keys; never let
+            # stale inherited values win after the local keys are emptied.
+            unset TYPESAFE_API_KEY DEEPSEEK_API_KEY OPENCODE_API_KEY
+
+            _tmp=$(${pkgs.coreutils}/bin/mktemp)
+            ${pkgs.coreutils}/bin/rm -f "$_spool"
+
+            if [ ! -x "$_helper" ]; then
+              _found=$(command -v bws-helper 2>/dev/null || true)
+              if [ -n "$_found" ]; then _helper="$_found"; fi
+            fi
+
+            _resolve_rc=0
+            "$_lfr" \
+              --profile dotfiles-env \
+              --config "$HOME/projects/dotfiles/.env.toml" \
+              --config "$HOME/.env.toml" \
+              --secret TYPESAFE_API_KEY@typesafe.api_key@TYPESAFE_API_KEY \
+              --secret DEEPSEEK_API_KEY@deepseek.api_key@DEEPSEEK_API_KEY \
+              --secret OPENCODE_API_KEY@opencode.api_key@OPENCODE_API_KEY \
+              --helper "$_helper" \
+              -- "$_render" "$_tmp" || _resolve_rc=$?
+            if [ "$_resolve_rc" -ne 0 ]; then
+              echo "env: secret resolution failed (rc=$_resolve_rc); keeping existing ~/.config/typesafe/key and environment.d/90-dotfiles-env.conf. Check .env.toml and BWS profile dotfiles-env (TYPESAFE_API_KEY, DEEPSEEK_API_KEY, OPENCODE_API_KEY)." >&2
+              exit 1
+            fi
+            if [ ! -s "$_tmp" ]; then
+              if [ -s "$_spool" ]; then
+                ${pkgs.coreutils}/bin/install -m 600 "$_spool" "$_tmp"
+              else
+                echo "env: secret resolver succeeded but produced no rendered file; keeping existing files." >&2
+                exit 1
+              fi
+            fi
+            ${pkgs.coreutils}/bin/rm -f "$_spool"
+
+            if [ -n "$_config" ]; then
+              "$_install" --config "$_config" "$_tmp" "$HOME/.config/typesafe/key" "$HOME/.config/environment.d/90-dotfiles-env.conf" || exit 1
+              "$_import" --config "$_config" "$_tmp" || exit 2
+            else
+              "$_install" "$_tmp" "$HOME/.config/typesafe/key" "$HOME/.config/environment.d/90-dotfiles-env.conf" || exit 1
+              "$_import" "$_tmp" || exit 2
+            fi
+          ) || _rc=$?
+          if [ "$_rc" -eq 2 ]; then
+            echo "env: dotfiles key/environment.d files updated, but systemctl --user import-environment failed; current systemd user environment may be stale until relogin (continuing)" >&2
+          elif [ "$_rc" -ne 0 ]; then
+            echo "env: dotfiles secret sync failed (rc=$_rc); existing files untouched (continuing)" >&2
+          fi
+          unset _lfr _render _install _import _helper _spool _rc
+        fi
   '';
 
 }

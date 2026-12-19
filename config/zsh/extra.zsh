@@ -45,7 +45,12 @@ def emit(k, v):
         v = ""
     else:
         v = str(v)
-    print(f"export {k.upper()}={shlex.quote(v)}")
+    name = k.upper()
+    # BWS-materialized keys (environment.d / systemd user env) win when the
+    # local .env.toml entry is empty; never export an empty value over them.
+    if name in {"TYPESAFE_API_KEY", "DEEPSEEK_API_KEY", "OPENCODE_API_KEY"} and not v.strip():
+        return
+    print(f"export {name}={shlex.quote(v)}")
 for k, v in data.items():
     emit(k, v)
 PY

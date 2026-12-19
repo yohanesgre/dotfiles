@@ -34,7 +34,10 @@ def emit(k, v):
         v = ""
     else:
         v = str(v)
-    print(f"export {k.upper()}={shlex.quote(v)}")
+    name = k.upper()
+    if name in {"TYPESAFE_API_KEY", "DEEPSEEK_API_KEY", "OPENCODE_API_KEY"} and not v.strip():
+        return
+    print(f"export {name}={shlex.quote(v)}")
 for k, v in data.items():
     emit(k, v)
 PY
@@ -53,7 +56,16 @@ def keys(k, v):
         for sk, sv in v.items():
             yield from keys(f"{k}_{sk}", sv)
     else:
-        yield k.upper()
+        if isinstance(v, bool):
+            value = str(v).lower()
+        elif v is None:
+            value = ""
+        else:
+            value = str(v)
+        name = k.upper()
+        if name in {"TYPESAFE_API_KEY", "DEEPSEEK_API_KEY", "OPENCODE_API_KEY"} and not value.strip():
+            return
+        yield name
 for k, v in data.items():
     for kk in keys(k, v):
         print(kk)
