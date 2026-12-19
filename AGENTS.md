@@ -30,6 +30,21 @@ not a per-harness copy.
   everything where that binary is absent (the Immich module lives in the
   private server repo).
 
+## Package & environment layers
+
+- **pacman = all software.** GUI/GPU apps, CLI tools and toolchains come from
+  pacman (AUR for prebuilt exceptions). On the Omarchy host, Omarchy owns
+  packages instead.
+- **home-manager = config only.** Dotfiles, symlinks, user units and small
+  wrapper scripts; never nixpkgs packages. Per-project toolchains are
+  optional through `nix develop`.
+- **Why no Nix packages for global software:** they conflict with the
+  Arch/CachyOS base system, and GUI/GPU apps hit nixGL mismatch. Nix is
+  package isolation, not a runtime sandbox.
+- **Rule:** declare new packages in `home/modules/pacman`
+  (`pacmanPackages`) and mirror the same list in `scripts/pacman-sync.sh`;
+  never add them to `home.packages`.
+
 ## Secrets and `.env.toml`
 
 - `.env.toml` (repo root, gitignored) holds every real secret. Agents MUST NOT

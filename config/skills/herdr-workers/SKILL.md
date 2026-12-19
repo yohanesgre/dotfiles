@@ -27,9 +27,11 @@ the installed core) and use `hc <command> --help` for exact flags.
   the owner's terminals are not targets).
 - Never start, stop, restart or update herdr-core or herdr-app, and never run
   `hc server stop` / `hc server restart`. Do not change core/OMP config.
-- If this harness runs with an isolated `HOME` (e.g. OpenBot), `hc` needs the
-  owner's environment (HOME/XDG/RUNTIME_DIR) and absolute binary; use the
-  documented wrapper from the local herdr-core skill rather than plain `hc`.
+- If this harness runs with an isolated `HOME` (e.g. OpenBot), calling plain
+  `hc` silently starts a second herdr-core with no error message. In OpenBot,
+  use the shimmed `hc` (or `host` / `host-run`). In any other harness with an
+  isolated HOME, call the absolute binary with the owner's environment:
+  `env HOME=/home/yohanes XDG_RUNTIME_DIR=/run/user/1000 /home/yohanes/.local/bin/hc ...`
 
 ## 2. Hard rules (outside herdr-core)
 

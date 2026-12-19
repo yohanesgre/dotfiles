@@ -5,7 +5,8 @@ set -u
 
 PKGS=(
   git curl wget jq ripgrep fd fzf bat eza zoxide
-  nodejs npm go neovim fastfetch
+  nodejs npm go github-cli jdk17-openjdk
+  neovim fastfetch
   zsh zsh-theme-powerlevel10k
 )
 

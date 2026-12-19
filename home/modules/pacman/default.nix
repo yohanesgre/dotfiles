@@ -22,6 +22,8 @@ let
     "nodejs"
     "npm"
     "go"
+    "github-cli"
+    "jdk17-openjdk"
     "neovim"
     "fastfetch"
     "zsh"
