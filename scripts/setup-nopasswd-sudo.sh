@@ -35,7 +35,10 @@ done
 
 # --- helpers ---
 has_nopasswd() { sudo -n true 2>/dev/null; }
-has_rule_file() { [ -f "$SUDOERS_FILE" ]; }
+has_rule_file() {
+    [ -f "$SUDOERS_FILE" ] && return 0
+    sudo -n test -f "$SUDOERS_FILE" 2>/dev/null
+}
 visudo_check() { visudo -c 2>&1 | head -5; }
 
 run_as_root() {
@@ -86,8 +89,11 @@ status() {
 enable_rule() {
     local content
     if [ "$SCOPE" = "full" ]; then
-        content="yohanes ALL=(ALL) NOPASSWD: ALL"
-        echo "→ Enable FULL NOPASSWD (yohanes ALL=(ALL) NOPASSWD: ALL)"
+        # verifypw: sudo -v only skips the password when every entry has
+        # NOPASSWD; the stock %wheel rule in /etc/sudoers.d/10-installer does
+        # not, so set it explicitly for the full rule.
+        content="$(printf '%s\n' 'Defaults:yohanes verifypw = never' 'yohanes ALL=(ALL:ALL) NOPASSWD: ALL')"
+        echo "→ Enable FULL NOPASSWD (yohanes ALL=(ALL:ALL) NOPASSWD: ALL, verifypw=never)"
     else
         # nix-only: minimal untuk dotfiles (prinsip least privilege)
         # - mkdir/chown /nix (one-time)
@@ -130,10 +136,8 @@ enable_rule() {
 }
 
 disable_rule() {
-    if [ ! -f "$SUDOERS_FILE" ]; then
-        echo "→ Sudah disabled (file tidak ada)"
-        return 0
-    fi
+    # File lives in root-only /etc/sudoers.d, so an unauthenticated [ -f ]
+    # always fails; rm -f is idempotent and run_as_root authenticates.
     run_as_root "rm -f $SUDOERS_FILE && visudo -c && echo '✓ removed $SUDOERS_FILE'"
     echo "✓ NOPASSWD disabled"
 }

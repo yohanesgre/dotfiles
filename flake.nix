@@ -57,28 +57,34 @@
         };
 
       checks.${system} = {
-        local-first-tests = pkgs.runCommand "local-first-tests" {
-          nativeBuildInputs = [ pkgs.python3 ];
-        } ''
-          mkdir -p $TMPDIR/home/modules/env
-          cp ${./home/modules/env/local-first.py} $TMPDIR/home/modules/env/local-first.py
-          cp ${./home/modules/env/local-first.test.py} $TMPDIR/home/modules/env/local-first.test.py
-          cd $TMPDIR
-          python3 home/modules/env/local-first.test.py
-          touch $out
-        '';
+        local-first-tests =
+          pkgs.runCommand "local-first-tests"
+            {
+              nativeBuildInputs = [ pkgs.python3 ];
+            }
+            ''
+              mkdir -p $TMPDIR/home/modules/env
+              cp ${./home/modules/env/local-first.py} $TMPDIR/home/modules/env/local-first.py
+              cp ${./home/modules/env/local-first.test.py} $TMPDIR/home/modules/env/local-first.test.py
+              cd $TMPDIR
+              python3 home/modules/env/local-first.test.py
+              touch $out
+            '';
 
-        dotfiles-env-tests = pkgs.runCommand "dotfiles-env-tests" {
-          nativeBuildInputs = [ pkgs.python3 ];
-        } ''
-          mkdir -p $TMPDIR/home/modules/env
-          cp ${./home/modules/env/dotfiles-env.py} $TMPDIR/home/modules/env/dotfiles-env.py
-          cp ${./home/modules/env/dotfiles-env.test.py} $TMPDIR/home/modules/env/dotfiles-env.test.py
-          cp ${./home/modules/env/local-first.py} $TMPDIR/home/modules/env/local-first.py
-          cd $TMPDIR
-          python3 home/modules/env/dotfiles-env.test.py
-          touch $out
-        '';
+        dotfiles-env-tests =
+          pkgs.runCommand "dotfiles-env-tests"
+            {
+              nativeBuildInputs = [ pkgs.python3 ];
+            }
+            ''
+              mkdir -p $TMPDIR/home/modules/env
+              cp ${./home/modules/env/dotfiles-env.py} $TMPDIR/home/modules/env/dotfiles-env.py
+              cp ${./home/modules/env/dotfiles-env.test.py} $TMPDIR/home/modules/env/dotfiles-env.test.py
+              cp ${./home/modules/env/local-first.py} $TMPDIR/home/modules/env/local-first.py
+              cd $TMPDIR
+              python3 home/modules/env/dotfiles-env.test.py
+              touch $out
+            '';
       };
 
       devShells.${system} = {

@@ -47,7 +47,9 @@ SECRET_RES=(
 )
 
 # Lines with these markers are docs/placeholders or known non-secrets.
-ALLOW_RE='REPLACE_WITH|REPLACE_ME|CHANGEME|CHANGE_ME|your[_-]|YOUR_|placeholder|\.\.\.|omp-peer-loopback-'
+# synthetic-* covers the synthetic fixtures in
+# home/modules/env/{dotfiles-env,local-first}.test.py only.
+ALLOW_RE='REPLACE_WITH|REPLACE_ME|CHANGEME|CHANGE_ME|your[_-]|YOUR_|placeholder|\.\.\.|omp-peer-loopback-|synthetic-(secret|token|deepseek)(-[0-9]+)?|synthetic-[0-9]{3}'
 
 FAILED=0
 
