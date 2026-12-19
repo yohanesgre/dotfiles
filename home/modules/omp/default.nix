@@ -39,8 +39,9 @@ let
   #
   # top-level config documents omp reads; agents/ holds the subagent definitions;
   # extensions/ holds our OMP extension modules and skills/ our OMP-only skills
-  # (both dirs are shared — herdr-omp-agent-state.ts and skills/herdr are owned
-  # by the herdr integration, so only our files are copied, nothing is pruned)
+  # (both dirs are shared — herdr-omp-agent-state.ts is owned by the herdr
+  # integration and skills/herdr-core by the herdr module, so only our files
+  # are copied, nothing is pruned)
   #
   # MCP set (mcp.json): codegraph
   # (codegraph serve --mcp, the successor of the removed codebase-memory-mcp —
@@ -134,8 +135,8 @@ in
               fi
             done
           fi
-          # Our skills only — the same root also holds `herdr`, installed and
-          # refreshed by the herdr module (`herdr --skill`). Per-skill copy, nothing pruned.
+          # Our skills only — the same root also holds `herdr-core`, fetched and
+          # refreshed by the herdr module. Per-skill copy, nothing pruned.
           if [ -d "$SRC/skills" ]; then
             for s in "$SRC/skills"/*/SKILL.md; do
               [ -f "$s" ] || continue

@@ -19,10 +19,9 @@
   #     ~/.pi/agent/extensions/herdr-agent-state.ts (the rest of ~/.pi/agent is
   #     home/modules/pi). Herdr owns those files; the dotfiles cli.json copy
   #     carries the same registration so the copy activation cannot drop it.
-  #   - bundled skill: herdr ships a release-matched Agent Skill; `herdr --skill`
-  #     prints it without a running server. Installed into the same three roots
-  #     luvus used (~/.agents/skills, ~/.config/opencode/skills,
-  #     ~/.omp/agent/skills); upstream owns the content, so nothing is committed.
+  #   - skill: the old herdr TUI skill (`herdr --skill`) is retired; herdr-core
+  #     owns the live skill and this module removes stale `herdr` copies from
+  #     the harness roots so agents are not offered both.
   #   - cleanup: luvus served this role until 2026-11-05. Remove its binary,
   #     OpenCode TUI plugin, skill copies and OMP extension, plus its state dir
   #     and systemd units. The luvus server is daemonised by a oneshot unit with
@@ -81,26 +80,67 @@
               warn "$host integration install failed (continuing)"
             fi
           done
+        else
+          warn "herdr binary missing — skipping integrations"
+        fi
 
-          SKILL_TMP="$HOME/.herdr-skill.$$"
-          if "$HOME/.local/bin/herdr" --skill > "$SKILL_TMP" 2>/dev/null; then
+        # The old herdr TUI skill is retired in favour of herdr-core; remove any
+        # copies so agents are not offered both herdr and herdr-core skills.
+        for dir in \
+          "$HOME/.agents/skills/herdr" \
+          "$HOME/.config/opencode/skills/herdr" \
+          "$HOME/.omp/agent/skills/herdr" \
+          "$HOME/.claude/skills/herdr" \
+          "$HOME/.codex/skills/herdr" \
+          "$HOME/.hermes/skills/herdr"
+        do
+          if [ -e "$dir" ] || [ -L "$dir" ]; then
+            $DRY_RUN_CMD rm -rf "$dir"
+            echo "herdr: removed $dir"
+          fi
+        done
+
+        # herdr-core's official Agent Skill (skills/herdr-core/SKILL.md in the
+        # herdr-core repo) has no `--skill` printer; fetch the copy for the
+        # installed core version (pinned tag v<version>, non-fatal) and sync it
+        # into the harness roots. ~/.agents/skills covers pi, opencode and dsh;
+        # the skills module mirrors it to ~/.claude/skills on the next switch.
+        if [ -x "$HOME/.local/bin/herdr-core" ]; then
+          CORE_SKILL="$HOME/.agents/skills/herdr-core/SKILL.md"
+          CORE_VER="$(hc --version 2>/dev/null | sed -n 's/^[^0-9]*//p' || true)"
+          CORE_TMP="$HOME/.herdr-core-skill.$$"
+          if [ -n "$CORE_VER" ] && command -v curl >/dev/null 2>&1 \
+            && curl -fsSL --max-time 15 \
+                 "https://raw.githubusercontent.com/herdrdev/herdr-core/v$CORE_VER/skills/herdr-core/SKILL.md" \
+                 -o "$CORE_TMP" 2>/dev/null; then
+            mkdir -p "$(dirname "$CORE_SKILL")"
+            if ! cmp -s "$CORE_TMP" "$CORE_SKILL" 2>/dev/null; then
+              $DRY_RUN_CMD cp -f "$CORE_TMP" "$CORE_SKILL"
+              echo "herdr: synced $CORE_SKILL"
+            fi
+          else
+            [ -f "$CORE_SKILL" ] || warn "herdr-core skill missing and could not be fetched (continuing)"
+          fi
+          rm -f "$CORE_TMP"
+          if [ -f "$CORE_SKILL" ]; then
             for dir in \
-              "$HOME/.agents/skills/herdr" \
-              "$HOME/.config/opencode/skills/herdr" \
-              "$HOME/.omp/agent/skills/herdr"
+              "$HOME/.config/opencode/skills/herdr-core" \
+              "$HOME/.omp/agent/skills/herdr-core" \
+              "$HOME/.codex/skills/herdr-core"
             do
               mkdir -p "$dir"
-              if ! cmp -s "$SKILL_TMP" "$dir/SKILL.md"; then
-                $DRY_RUN_CMD cp -f "$SKILL_TMP" "$dir/SKILL.md"
+              if ! cmp -s "$CORE_SKILL" "$dir/SKILL.md" 2>/dev/null; then
+                $DRY_RUN_CMD cp -f "$CORE_SKILL" "$dir/SKILL.md"
                 echo "herdr: synced $dir/SKILL.md"
               fi
             done
-          else
-            warn "herdr --skill failed (continuing)"
+            if [ -d "$HOME/.hermes/skills" ] \
+              && { [ -L "$HOME/.hermes/skills/herdr-core" ] || [ ! -e "$HOME/.hermes/skills/herdr-core" ]; }; then
+              ln -sfn ../../.agents/skills/herdr-core "$HOME/.hermes/skills/herdr-core"
+            fi
           fi
-          rm -f "$SKILL_TMP"
         else
-          warn "herdr binary missing — skipping integrations/skill"
+          warn "herdr-core binary missing — skipping herdr-core skill"
         fi
       '';
 }
